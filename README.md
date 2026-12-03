@@ -14,6 +14,16 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Appunti**: «Appunta: chiamare il commercialista» e poi «Cosa ho scritto sul commercialista?».
 - **Protetto da password**: solo tu puoi usarlo, anche se il sito è su internet.
 
+## Memoria e voce
+
+- **Ricorda le conversazioni**: la chat con Jarvis e con ogni agente resta salvata, anche se ricarichi o cambi dispositivo.
+- **Impara cose su di te**: ogni tanto rilegge la conversazione e annota i fatti importanti che hai detto (mai indovinati).
+  Puoi anche dire «Ricorda che…». Questa memoria la usano anche gli agenti dell'Azienda.
+- **Pagina Memoria**: vedi, correggi, aggiungi o cancelli tutto; puoi spegnere l'apprendimento automatico.
+- **Incarichi passati**: Jarvis e gli agenti consultano le relazioni archiviate per non rifare lo stesso lavoro.
+- **Voce**: con la chiave Gemini Jarvis parla con una voce naturale (si cambia con la variabile `VOCE_GEMINI`,
+  per esempio `Charon` o `Alnilam`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
+
 ## L'Azienda
 
 La torre, dall'alto in basso:
@@ -46,7 +56,13 @@ Cloudflare (Durable Object) che si sveglia da solo. Puoi dare l'incarico e chiud
 quando serve una tua risposta, segnalata dal numero sul tasto *Azienda*. Quando riapri la pagina vedi gli omini
 riprendere da dove erano, e a fine lavoro il PDF è già in archivio.
 
-Clicca un omino per parlargli direttamente o modificarne le istruzioni; con «+ Assumi» aggiungi un agente a un piano.
+**Assunzioni e nuovi team li progetta Jarvis.** Tu chiedi («Jarvis, assumi un esperto di contabilità», «crea un team
+Finanza», oppure «+ Assumi» su un piano e «Nuovo team»), Jarvis decide nome, ruolo, piano e istruzioni e ti presenta
+una proposta: *Approva*, *Rifiuta* o *Chiedi modifiche* (anche a voce: «approvo», «no»). Se durante un incarico
+manca una competenza, Jarvis si ferma e ti propone lui l'assunzione. Per cambiare un agente apri la sua scheda e dì
+a Jarvis cosa vuoi diverso: ti prepara la nuova versione da approvare.
+
+Clicca un omino per parlargli direttamente o leggerne le istruzioni.
 Il tasto «Velocità» accelera le animazioni.
 
 ## Messa online (una volta sola, circa 15 minuti)

@@ -17,11 +17,16 @@ const CF_MODELLI = ["@cf/zai-org/glm-4.7-flash", "@cf/meta/llama-3.3-70b-instruc
 
 const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
 const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
-const APPUNTA = /^\s*(jarvis[,\s]+)?(appunta|annota|segna che|ricordati che)[:,]?\s*/i;
-const CERCA_NOTE = /(cosa sai|cosa avevo|cosa ho scritto|cosa ricordi|nei miei appunti|nelle mie note|i miei appunti)/i;
+const APPUNTA = /^\s*(jarvis[,\s]+)?(appunta|annota|segna che|prendi nota che)[:,]?\s*/i;
+const RICORDA = /^\s*(?:jarvis[,\s]+)?(?:ricorda(?:ti)? che|tieni a mente che|memorizza che)[:,]?\s+/i;
+const CERCA_NOTE = /(cosa avevo (?:scritto|appuntato|annotato)|cosa ho (?:scritto|appuntato|annotato)|nei miei appunti|nelle mie note|i miei appunti)/i;
+const ASSUMI = /\b(assumi|assumere|assumiamo|assunzione|ingaggia|nuov[oa] (?:agente|team|squadra|reparto|piano|figura)|crea (?:un |una )?(?:nuov[oa] )?(?:team|squadra|reparto|piano)|aggiungi (?:un |una )?(?:agente|esperto|esperta|team|squadra|figura))\b/i;
+const MODIFICA = /\b(modifica|cambia|migliora|aggiorna|correggi|potenzia)\b/i;
+const SI = /^\s*(?:jarvis[,\s]+)?(s[iì]|approvo|autorizzo|procedi|confermo|va bene|ok|d'accordo)\b/i, NO = /^\s*(?:jarvis[,\s]+)?(no|rifiuto|non autorizzo|non approvo)\b/i;
 const INCARICO = /^\s*(?:jarvis[,\s]+)?(?:nuovo incarico|incarica l'azienda(?: di)?|incarico per l'azienda|dai un incarico all'azienda)[:,]?\s*(.+)$/is;
 const MAX_STORIA = 16, MAX_COMPITI = 8, MAX_PASSI = 60, MAX_TENTATIVI = 3;
-const ATTIVI = ["convocazione", "lavoro", "attesa_risposte"];
+const ATTIVI = ["convocazione", "lavoro", "attesa_risposte", "attesa_autorizzazione"];
+const COLORI_TEAM = ["#b48cff", "#ff5a8a", "#7ee8fa", "#ffe066", "#ff7a3d", "#9be564", "#5ab0ff", "#f78fd8"];
 
 // ------------------------------------------------------------------------------------------- utilità ---
 const json = (dati, stato = 200) =>
@@ -111,17 +116,24 @@ async function conGroq(env, sistema, messaggi, formatoJson) {
 async function conGemini(env, sistema, messaggi, formatoJson) {
   if (!env.GEMINI_API_KEY) return null;
   const contenuti = messaggi.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-  const modelli = env.MODELLO_GEMINI ? [env.MODELLO_GEMINI, ...GEMINI_MODELLI] : GEMINI_MODELLI;
+  // in chat serve velocità (Flash-Lite pensa pochissimo); per il lavoro degli agenti serve qualità (Flash con ragionamento basso)
+  const ordine = formatoJson ? ["gemini-flash-latest", "gemini-flash-lite-latest"] : ["gemini-flash-lite-latest", "gemini-flash-latest"];
+  const modelli = env.MODELLO_GEMINI ? [env.MODELLO_GEMINI, ...ordine] : ordine;
   for (const modello of modelli) {
-    try {
-      const corpo = { system_instruction: { parts: [{ text: sistema }] }, contents: contenuti };
-      if (formatoJson) corpo.generationConfig = { responseMimeType: "application/json" };
-      const r = await fetch(GEMINI_URL + modello + ":generateContent", { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify(corpo) });
-      if (!r.ok) { console.log("Gemini", modello, r.status); continue; }
-      const d = await r.json();
-      const testo = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
-      if (testo) return { testo, motore: "Gemini · " + modello };
-    } catch (e) { console.log("Gemini errore", e.message); }
+    for (const conPensiero of modello === "gemini-flash-latest" ? [true, false] : [false]) {
+      try {
+        const generationConfig = {};
+        if (formatoJson) generationConfig.responseMimeType = "application/json";
+        if (conPensiero) generationConfig.thinkingConfig = { thinkingLevel: "low" };
+        const corpo = { system_instruction: { parts: [{ text: sistema }] }, contents: contenuti, generationConfig };
+        const r = await fetch(GEMINI_URL + modello + ":generateContent", { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify(corpo) });
+        if (!r.ok) { console.log("Gemini", modello, r.status); if (r.status === 400 && conPensiero) continue; break; }
+        const d = await r.json();
+        const testo = (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
+        if (testo) return { testo, motore: "Gemini · " + modello.replace("-latest", "") };
+        break;
+      } catch (e) { console.log("Gemini errore", e.message); break; }
+    }
   }
   return null;
 }
@@ -196,6 +208,7 @@ async function cercaAppunti(env, domanda) {
 const nomeDi = (az, id) => id === "jarvis" ? "Jarvis" : (az.agenti.find(a => a.id === id)?.nome || id);
 const agenteDi = (az, id) => az.agenti.find(a => a.id === id);
 const riassunto = p => ({ id: p.id, titolo: p.titolo, richiesta: p.richiesta.slice(0, 300), stato: p.stato, creato: p.creato, aggiornato: p.aggiornato,
+  sintesi: (p.relazione?.sintesi || "").slice(0, 700), data: p.relazione?.data || p.creato,
   domande: p.domande.filter(d => d.stato === "aperta").length });
 
 function verbale(p, chi, testo, tipo = "riunione") {
@@ -227,6 +240,12 @@ function testoConoscenze(conoscenze, max = 40) {
   const righe = conoscenze.slice(-max).map(c => `- Domanda (di ${c.agente}): ${c.domanda}\n  Risposta del titolare: ${c.risposta}`);
   return righe.length ? righe.join("\n") : "Nessuna.";
 }
+function testoFatti(fatti) { return fatti?.length ? fatti.map(f => `- ${f.testo}`).join("\n") : "Nessuna."; }
+function testoPassati(passati, richiesta, max = 6) {
+  const scelti = richiesta ? passati.filter(x => somiglianza(x.titolo + " " + x.richiesta, richiesta) >= 0.3) : passati;
+  return scelti.slice(0, max).map(x => `- ${x.data} «${x.titolo}» (richiesta: ${x.richiesta.slice(0, 160)}): ${x.sintesi || "senza sintesi"}`).join("\n") || "Nessuno.";
+}
+
 function lavoroColleghi(p, az, escluso) {
   const righe = p.compiti.filter(c => c.id !== escluso && c.stato === "fatto")
     .map(c => `- ${nomeDi(az, c.agente)} (${agenteDi(az, c.agente)?.ruolo || ""}) su "${c.compito}":\n${c.risultato.slice(0, 1400)}`);
@@ -253,14 +272,32 @@ async function convocazione(env, p, az, scena) {
   const conoscenze = await leggi(env, "conoscenze", []);
   const sistema = personalita(env, null) + "\n\nOra agisci come CEO dell'Azienda e rispondi solo in JSON.";
   const richiesta = `INCARICO DEL TITOLARE:\n${p.richiesta}\n\nDIPENDENTI DELL'AZIENDA:\n${elencoAgenti(az)}\n\n` +
-    `COSE GIÀ DETTE DAL TITOLARE IN PASSATO:\n${testoConoscenze(conoscenze, 25)}\n\n` +
+    `COSE CHE JARVIS SA DEL TITOLARE:\n${testoFatti(az.fatti)}\n\nCOSE GIÀ DETTE DAL TITOLARE AGLI AGENTI:\n${testoConoscenze(conoscenze, 25)}\n\n` +
+    `INCARICHI GIÀ SVOLTI IN PASSATO:\n${testoPassati(az.passati, null, 8)}\n\n` +
+    "Se un incarico passato copre già una parte della richiesta, dillo nei compiti così nessuno rifà lo stesso lavoro. " +
     `Convochi la riunione. Scegli solo gli agenti davvero utili (da 1 a ${MAX_COMPITI}) e dai a ciascuno un compito concreto, ` +
     "svolgibile senza accesso a internet, scritto in una o due frasi. Non assegnare lo stesso lavoro a due agenti. " +
     "I capi dei team coinvolti partecipano comunque alla riunione: dai un compito a un capo solo se serve davvero. " +
+    (p.assunzioniFatte || p.senzaAssunzioni ? "Lavora con i dipendenti che ci sono: non proporre assunzioni. "
+      : "Se per fare bene l'incarico manca davvero una competenza che nessun dipendente ha, elencala in mancano (altrimenti lascia la lista vuota): il titolare deciderà se assumere. ") +
     'Rispondi con questo JSON: {"titolo":"titolo breve dell\'incarico","apertura":"una o due frasi con cui apri la riunione",' +
-    '"compiti":[{"agente":"id esatto dall\'elenco","compito":"cosa deve fare"}]}';
+    '"compiti":[{"agente":"id esatto dall\'elenco","compito":"cosa deve fare"}],"mancano":[{"competenza":"...","perche":"..."}]}';
   const r = await pensaJson(env, sistema, richiesta);
   if (!r) { verbale(p, "Jarvis", "Non riesco a raggiungere i miei motori per convocare la riunione. Riprovo tra poco.", "sistema"); return { riprova: true }; }
+  const mancano = !p.assunzioniFatte && !p.senzaAssunzioni && Array.isArray(r.dati.mancano) ? r.dati.mancano.filter(m => m?.competenza).slice(0, 3) : [];
+  if (mancano.length) {
+    p.titolo = pulisci(r.dati.titolo || "Incarico", 80);
+    const bisogno = "Per l'incarico «" + p.richiesta.slice(0, 400) + "» mancano queste competenze: " + mancano.map(m => `${m.competenza} (${m.perche || ""})`).join("; ");
+    const prop = await progettaProposta(env, az, bisogno, { progetto: p.id });
+    if (prop.errore) { p.senzaAssunzioni = true; return { riprova: !prop.definitivo }; }
+    const proposte = (await az.db.get("proposte")) || [];
+    proposte.unshift(prop); await az.db.put("proposte", proposte.slice(0, 50));
+    p.proposta = prop.id; p.stato = "attesa_autorizzazione";
+    const frase = `Per questo incarico ci serve ${prop.agenti.map(a => a.nome + ", " + a.ruolo).join(" e ")}. Le ho preparato una proposta di assunzione: attendo la sua autorizzazione.`;
+    verbale(p, "Jarvis", frase, "domanda");
+    scena.push({ t: "vai", chi: ["jarvis"], dove: "titolare" }, { t: "chiede", chi: "jarvis", testo: frase }, { t: "vai", chi: ["jarvis"], dove: "scrivania" });
+    return { indice: true };
+  }
   const visti = new Set();
   const compiti = (Array.isArray(r.dati.compiti) ? r.dati.compiti : [])
     .filter(c => c && agenteDi(az, c.agente) && c.compito && !visti.has(c.agente) && visti.add(c.agente))
@@ -295,7 +332,7 @@ async function lavora(env, p, az, compito, scena) {
   const sistema = personalita(env, agente).replace(REGOLE_VOCE, "") +
     "\n\nREGOLE DELL'AZIENDA, da rispettare sempre:\n" +
     "1. Non inventare mai: dati personali del titolare (età, peso, budget, date, preferenze, obiettivi, dati di lavoro), prezzi, orari, disponibilità, nomi di locali o fatti che non conosci con certezza.\n" +
-    "2. Se ti manca un'informazione, guarda prima COSE GIÀ DETTE DAL TITOLARE e LAVORO DEI COLLEGHI: se c'è, usala senza chiedere di nuovo.\n" +
+    "2. Se ti manca un'informazione, guarda prima COSE CHE JARVIS SA DEL TITOLARE, COSE GIÀ DETTE DAL TITOLARE, INCARICHI PASSATI e LAVORO DEI COLLEGHI: se c'è, usala senza chiedere di nuovo.\n" +
     "3. Se pensi che un collega possa saperla, consultalo (una sola volta per compito).\n" +
     "4. Altrimenti chiedila al titolare: domande brevi, chiare, una cosa per domanda, al massimo 3, solo quelle davvero necessarie.\n" +
     "5. Non hai accesso a internet: per prezzi, orari e disponibilità spiega cosa verificare e dove, senza cifre inventate.\n" +
@@ -303,7 +340,8 @@ async function lavora(env, p, az, compito, scena) {
     "Rispondi solo con JSON.";
   const consulti = p.consulti.filter(c => c.compito === compito.id && c.stato === "risposto").map(c => `- ${nomeDi(az, c.a)}: ${c.risposta}`).join("\n");
   const richiesta = `INCARICO DEL TITOLARE:\n${p.richiesta}\n\nIL TUO COMPITO:\n${compito.compito}\n\n` +
-    `COSE GIÀ DETTE DAL TITOLARE:\n${testoConoscenze(conoscenze)}\n\n` +
+    `COSE CHE JARVIS SA DEL TITOLARE:\n${testoFatti(az.fatti)}\n\nCOSE GIÀ DETTE DAL TITOLARE:\n${testoConoscenze(conoscenze)}\n\n` +
+    `INCARICHI PASSATI SIMILI:\n${testoPassati(az.passati, p.richiesta + " " + compito.compito, 4)}\n\n` +
     (compito.note.length ? `INFORMAZIONI RICEVUTE PER QUESTO COMPITO:\n${compito.note.join("\n")}\n\n` : "") +
     (consulti ? `RISPOSTE DEI COLLEGHI CHE HAI CONSULTATO:\n${consulti}\n\n` : "") +
     `LAVORO DEI COLLEGHI:\n${lavoroColleghi(p, az, compito.id)}\n\nCOLLEGHI IN QUESTO INCARICO: ${colleghi || "nessuno"}\n\n` +
@@ -363,7 +401,7 @@ async function rispondiConsulto(env, p, az, c, scena) {
   const conoscenze = await leggi(env, "conoscenze", []);
   const sistema = personalita(env, agente).replace(REGOLE_VOCE, "") + "\n\nRispondi solo con JSON.";
   const richiesta = `Il collega ${nomeDi(az, c.da)} (${agenteDi(az, c.da)?.ruolo}) ti chiede:\n${c.domanda}\n\nINCARICO:\n${p.richiesta}\n\n` +
-    `COSE GIÀ DETTE DAL TITOLARE:\n${testoConoscenze(conoscenze)}\n\nIL TUO LAVORO FINORA:\n${mio?.risultato || "nessuno"}\n\n` +
+    `COSE CHE JARVIS SA DEL TITOLARE:\n${testoFatti(az.fatti)}\n\nCOSE GIÀ DETTE DAL TITOLARE:\n${testoConoscenze(conoscenze)}\n\nIL TUO LAVORO FINORA:\n${mio?.risultato || "nessuno"}\n\n` +
     "Rispondi solo con quello che sai davvero da queste informazioni o dalla tua competenza generale. Se la risposta dipende da dati che solo il titolare conosce, " +
     'dillo chiaramente. JSON: {"sa":true,"risposta":"..."} oppure {"sa":false,"risposta":"non lo so perché..."}';
   const r = await pensaJson(env, sistema, richiesta);
@@ -419,6 +457,9 @@ async function passo(env, db, id) {
   const scena = [];
   if (!["convocazione", "lavoro"].includes(p.stato)) return { progetto: p };
   const az = await organigramma(env);
+  az.db = db;
+  az.fatti = ((await db.get("memoria")) || {}).fatti || [];
+  az.passati = ((await db.get("progetti")) || []).filter(x => x.stato === "completato" && x.id !== p.id);
   p.passi++;
   let esito = {};
   if (p.passi > MAX_PASSI) {
@@ -481,6 +522,66 @@ async function rispondi(env, db, corpo) {
   return { progetto: p };
 }
 
+// ============================================================================ ASSUNZIONI E NUOVI TEAM ===
+// È Jarvis a progettare le nuove figure; il titolare approva, rifiuta o chiede modifiche.
+async function progettaProposta(env, az, richiesta, opz = {}) {
+  const modifica = opz.modifica ? agenteDi(az, opz.modifica) : null;
+  const sistema = personalita(env, null).replace(REGOLE_VOCE, "") +
+    "\n\nOra fai il direttore del personale. Il titolare decide solo se approvare: sei tu a progettare le figure, e devono essere le migliori nel loro campo. " +
+    "Per ogni agente scrivi istruzioni di lavoro complete e professionali, da 8 a 15 frasi: competenze e metodo di lavoro, " +
+    "quali informazioni chiedere al titolare prima di lavorare, come consegnare il risultato, limiti e cosa non fare. " +
+    "Ricorda in ogni istruzione che l'agente non inventa mai dati e chiede quando gli manca un'informazione. " +
+    "Proponi solo le figure che servono davvero. Usa nomi propri italiani brevi, diversi da quelli già presenti. Rispondi solo con JSON.";
+  const req = `ORGANIGRAMMA ATTUALE:\n${elencoAgenti(az)}\n\n` +
+    (modifica ? `AGENTE DA MODIFICARE (mantieni lo stesso id "${modifica.id}" e lo stesso team):\n${JSON.stringify({ nome: modifica.nome, ruolo: modifica.ruolo, istruzioni: modifica.istruzioni })}\n\n` : "") +
+    `RICHIESTA:\n${richiesta}\n\n` + (opz.nota ? `CORREZIONI CHIESTE DAL TITOLARE ALLA PROPOSTA PRECEDENTE:\n${opz.nota}\n\n` : "") +
+    'JSON: {"motivo":"perché serve, una o due frasi","nuovo_team":null oppure {"nome":"Nome team","descrizione":"di cosa si occupa"},' +
+    '"agenti":[{"nome":"...","ruolo":"...","team":"id di un team esistente oppure NUOVO","capo":false,"istruzioni":"..."}]}' +
+    (modifica ? "\nPer una modifica restituisci un solo agente e nuovo_team null." : "\nUn nuovo team deve avere esattamente un capo che coordina gli altri.");
+  const r = await pensaJson(env, sistema, req);
+  if (!r) return { errore: "Non riesco a raggiungere i miei motori per preparare la proposta. Riprovi tra poco." };
+  const d = r.dati, usati = new Set(az.agenti.filter(a => !modifica || a.id !== modifica.id).map(a => norm(a.nome).trim()));
+  let team = null;
+  if (!modifica && d.nuovo_team?.nome) {
+    let id = norm(d.nuovo_team.nome).trim().replace(/\s+/g, "-").slice(0, 20) || "team";
+    while (az.team.some(t => t.id === id)) id += "-2";
+    const liberi = COLORI_TEAM.filter(c => !az.team.some(t => t.colore === c));
+    team = { id, nome: pulisci(d.nuovo_team.nome, 40), descrizione: pulisci(d.nuovo_team.descrizione || "", 120), colore: liberi[0] || COLORI_TEAM[az.team.length % COLORI_TEAM.length] };
+  }
+  const agenti = [];
+  for (const a of (Array.isArray(d.agenti) ? d.agenti : []).slice(0, modifica ? 1 : 6)) {
+    const nome = pulisci(a?.nome, 30).trim().replace(/[^\wàèéìòù' -]/gi, "");
+    if (!nome || usati.has(norm(nome).trim()) || !a.istruzioni) continue;
+    let idTeam = modifica ? modifica.team : (a.team === "NUOVO" || !az.team.some(t => t.id === a.team)) ? team?.id : a.team;
+    if (!idTeam) continue;
+    if (!modifica && idTeam !== team?.id && az.agenti.filter(x => x.team === idTeam).length + agenti.filter(x => x.team === idTeam).length >= 9) continue;
+    usati.add(norm(nome).trim());
+    agenti.push({ id: modifica?.id || null, nome, ruolo: pulisci(a.ruolo, 80) || "agente", team: idTeam,
+      capo: modifica ? modifica.capo : (idTeam === team?.id && !!a.capo), istruzioni: pulisci(a.istruzioni, 4000) });
+  }
+  if (team) {
+    const delTeam = agenti.filter(a => a.team === team.id);
+    if (!delTeam.length) team = null;
+    else { const capo = delTeam.find(a => a.capo) || delTeam[0]; delTeam.forEach(a => a.capo = a === capo); }
+  }
+  if (!agenti.length) return { errore: "Non sono riuscito a progettare una proposta valida. Provi a descrivere meglio la figura.", definitivo: true };
+  return { id: idNuovo(), tipo: modifica ? "modifica" : team ? "team" : "assunzione", richiesta: pulisci(richiesta, 1500), motivo: pulisci(d.motivo || "", 500),
+    team, agenti, stato: "attesa", progetto: opz.progetto || null, creata: oraItalia().breve };
+}
+
+async function applicaProposta(env, prop) {
+  const az = await organigramma(env);
+  if (prop.team && !az.team.some(t => t.id === prop.team.id)) az.team.push(prop.team);
+  for (const a of prop.agenti) {
+    if (prop.tipo === "modifica") { const i = az.agenti.findIndex(x => x.id === a.id); if (i >= 0) az.agenti[i] = { ...az.agenti[i], nome: a.nome, ruolo: a.ruolo, istruzioni: a.istruzioni }; }
+    else az.agenti.push({ ...a, id: a.team + "-" + idNuovo() });
+  }
+  await scrivi(env, "azienda", az);
+  return az;
+}
+const descriviProposta = prop => prop.tipo === "modifica" ? `la nuova versione di ${prop.agenti[0].nome}, ${prop.agenti[0].ruolo}`
+  : (prop.team ? `il nuovo ${prop.team.nome} con ` : "") + prop.agenti.map(a => `${a.nome}, ${a.ruolo}`).join("; ");
+
 // ====================================================================================== IL REGISTA ===
 // Un Durable Object: un solo regista per tutta l'Azienda, che fa una cosa alla volta e si sveglia da solo.
 const regista = env => env.REGISTA.get(env.REGISTA.idFromName("azienda"));
@@ -489,10 +590,11 @@ const alRegista = (env, percorso, corpo) => regista(env).fetch("https://regista"
 
 export class Regista {
   constructor(state, env) {
-    this.state = state; this.env = env; this.coda = Promise.resolve();
+    this.state = state; this.env = env; this.coda = Promise.resolve(); this.codaMem = Promise.resolve();
     this.db = { get: k => state.storage.get(k), put: (k, v) => state.storage.put(k, v) };
   }
   inFila(fn) { const r = this.coda.then(fn, fn); this.coda = r.catch(() => {}); return r; }      // una cosa alla volta
+  inFilaMem(fn) { const r = this.codaMem.then(fn, fn); this.codaMem = r.catch(() => {}); return r; }  // memoria: coda separata, non aspetta gli incarichi
   sveglia(ms) { return this.state.storage.setAlarm(Date.now() + ms); }
 
   async alarm() {
@@ -513,8 +615,70 @@ export class Regista {
     const errore = (r, codice = 400) => r.errore ? json(r, codice) : null;
 
     if (via === "/progetti" && request.method === "GET") return json({ progetti: (await db.get("progetti")) || [] });
+    if (via === "/proposte" && request.method === "GET") return json({ proposte: (await db.get("proposte")) || [] });
     if (via === "/leggi") { const p = await db.get("progetto:" + id); return p ? json({ progetto: p }) : json({ errore: "Incarico non trovato." }, 404); }
     if (via === "/pdf" && request.method === "GET") { const pdf = await db.get("pdf:" + id); return pdf ? json({ pdf }) : json({ errore: "PDF non ancora archiviato." }, 404); }
+
+    // ---------------------------------------------------------------- memoria e conversazioni
+    const con = String(corpo.con || url.searchParams.get("con") || "jarvis").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "jarvis";
+    const memoria = async () => ({ fatti: [], impara: true, ...((await db.get("memoria")) || {}) });
+    if (via === "/memoria" && request.method === "GET") {
+      const elenco = (await db.get("conversazioni")) || {};
+      const passati = ((await db.get("progetti")) || []).filter(x => x.stato === "completato").length;
+      return json({ ...(await memoria()), conversazioni: elenco, passati });
+    }
+    if (via === "/chat" && request.method === "GET") return json({ messaggi: (((await db.get("chat:" + con)) || {}).messaggi || []).slice(-60) });
+    if (via === "/contesto") {            // tutto ciò che serve alla chat in una sola lettura
+      const m = await memoria(), indice = (await db.get("progetti")) || [];
+      return json({ messaggi: (((await db.get("chat:" + con)) || {}).messaggi || []).slice(-MAX_STORIA), fatti: m.fatti,
+        passati: indice.filter(x => x.stato === "completato").slice(0, 8), attivo: indice.find(x => ATTIVI.includes(x.stato)) || null });
+    }
+    if (["/chat/aggiungi", "/chat/cancella", "/memoria/fatto", "/memoria/elimina", "/memoria/impara", "/memoria/impostazioni", "/memoria/svuota"].includes(via)) {
+      return this.inFilaMem(async () => {
+        if (via === "/chat/aggiungi") {
+          const c = (await db.get("chat:" + con)) || { messaggi: [], nuovi: 0 };
+          for (const m of (corpo.messaggi || []).slice(0, 4)) if (m && ["user", "assistant"].includes(m.role) && m.content)
+            c.messaggi.push({ role: m.role, content: pulisci(m.content, 2500), ora: oraItalia().breve });
+          if (c.messaggi.length > 200) c.messaggi.splice(0, c.messaggi.length - 200);
+          c.nuovi = (c.nuovi || 0) + 1;
+          const m = await memoria(), daImparare = m.impara && c.nuovi >= 3;
+          if (daImparare) c.nuovi = 0;
+          await db.put("chat:" + con, c);
+          const elenco = (await db.get("conversazioni")) || {};
+          elenco[con] = { messaggi: c.messaggi.length, ultimo: oraItalia().breve }; await db.put("conversazioni", elenco);
+          return json({ daImparare, recenti: c.messaggi.slice(-8) });
+        }
+        if (via === "/chat/cancella") {
+          await this.state.storage.delete("chat:" + con);
+          const elenco = (await db.get("conversazioni")) || {}; delete elenco[con]; await db.put("conversazioni", elenco);
+          return json({ ok: true });
+        }
+        const m = await memoria();
+        if (via === "/memoria/fatto") {
+          const testo = pulisci(corpo.testo, 400).trim();
+          if (!testo) return json({ errore: "Scriva cosa devo ricordare." }, 400);
+          const f = m.fatti.find(x => x.id === corpo.fid);
+          if (f) { f.testo = testo; f.categoria = pulisci(corpo.categoria || f.categoria, 30); f.data = oraItalia().breve; }
+          else m.fatti.push({ id: idNuovo(), testo, categoria: pulisci(corpo.categoria || "altro", 30), data: oraItalia().breve, fonte: corpo.fonte === "auto" ? "auto" : "titolare" });
+          if (m.fatti.length > 300) m.fatti.splice(0, m.fatti.length - 300);
+          await db.put("memoria", m); return json(m);
+        }
+        if (via === "/memoria/elimina") { m.fatti = m.fatti.filter(x => x.id !== corpo.fid); await db.put("memoria", m); return json(m); }
+        if (via === "/memoria/svuota") { m.fatti = []; await db.put("memoria", m); return json(m); }
+        if (via === "/memoria/impostazioni") { m.impara = !!corpo.impara; await db.put("memoria", m); return json(m); }
+        if (via === "/memoria/impara") {      // fatti estratti in automatico dalla conversazione
+          let nuovi = 0;
+          for (const f of (corpo.fatti || []).slice(0, 8)) {
+            const testo = pulisci(f?.testo, 400).trim(); if (!testo) continue;
+            const vecchio = m.fatti.find(x => x.id === f.sostituisce) || m.fatti.find(x => somiglianza(x.testo, testo) >= 0.75);
+            if (vecchio) { if (vecchio.fonte !== "titolare" || f.sostituisce) { vecchio.testo = testo; vecchio.data = oraItalia().breve; } continue; }
+            m.fatti.push({ id: idNuovo(), testo, categoria: pulisci(f.categoria || "altro", 30), data: oraItalia().breve, fonte: "auto" }); nuovi++;
+          }
+          if (m.fatti.length > 300) m.fatti.splice(0, m.fatti.length - 300);
+          await db.put("memoria", m); return json({ nuovi });
+        }
+      });
+    }
 
     return this.inFila(async () => {
       if (via === "/progetti") {
@@ -526,6 +690,33 @@ export class Regista {
         const r = await rispondi(this.env, db, { ...corpo, id });
         if (!r.errore && r.progetto.stato === "lavoro") await this.sveglia(300);
         return errore(r) || json(r);
+      }
+      if (via === "/proposte/salva") {
+        const proposte = (await db.get("proposte")) || [];
+        if (corpo.sostituisce) { const v = proposte.find(x => x.id === corpo.sostituisce); if (v) { v.stato = "sostituita"; corpo.proposta.progetto = v.progetto; } }
+        proposte.unshift(corpo.proposta); await db.put("proposte", proposte.slice(0, 50));
+        if (corpo.proposta.progetto) { const p = await db.get("progetto:" + corpo.proposta.progetto); if (p && p.stato === "attesa_autorizzazione") { p.proposta = corpo.proposta.id; await salvaProgetto(db, p, false); } }
+        return json({ proposta: corpo.proposta });
+      }
+      if (via === "/proposte/decidi") {
+        const proposte = (await db.get("proposte")) || [], prop = proposte.find(x => x.id === corpo.pid);
+        if (!prop || prop.stato !== "attesa") return json({ errore: "Proposta non trovata o già decisa." }, 400);
+        prop.stato = corpo.approva ? "approvata" : "rifiutata"; prop.decisa = oraItalia().breve;
+        let az = null;
+        if (corpo.approva) az = await applicaProposta(this.env, prop);
+        await db.put("proposte", proposte);
+        if (prop.progetto) {
+          const p = await db.get("progetto:" + prop.progetto);
+          if (p && p.stato === "attesa_autorizzazione") {
+            const nomi = prop.agenti.map(a => a.nome).join(" e ");
+            const frase = corpo.approva ? `Il titolare ha approvato l'assunzione: diamo il benvenuto a ${nomi}. Riconvoco la riunione.` : "Il titolare non ha approvato l'assunzione: procediamo con la squadra attuale.";
+            verbale(p, "Jarvis", frase, "risposta");
+            registraScena(p, [{ t: "aggiorna" }, { t: "dice", chi: "jarvis", testo: frase }]);
+            if (corpo.approva) p.assunzioniFatte = true; else p.senzaAssunzioni = true;
+            p.stato = "convocazione"; await salvaProgetto(db, p, true); await db.put("attivo", p.id); await this.sveglia(500);
+          }
+        }
+        return json({ proposta: prop, azienda: az });
       }
       if (via === "/riprova") {
         const p = await db.get("progetto:" + id);
@@ -553,47 +744,102 @@ export class Regista {
 }
 
 // ============================================================================================== CHAT ===
-async function chat(env, corpo) {
+const CATEGORIE = ["persona", "famiglia e relazioni", "lavoro", "salute e benessere", "gusti", "viaggi", "obiettivi", "altro"];
+
+async function impara(env, recenti, fatti) {
+  if (!recenti?.length) return;
+  const sistema = "Sei il modulo di memoria di Jarvis. Estrai dalla conversazione SOLO fatti stabili e utili sul titolare che lui ha detto esplicitamente: " +
+    "chi è, lavoro, persone importanti, gusti, salute e benessere se ne ha parlato lui, obiettivi, abitudini, luoghi, preferenze di viaggio. " +
+    "Non dedurre, non indovinare, non salvare cose temporanee, domande o risposte dell'assistente. Scrivi ogni fatto in terza persona, breve. " +
+    "Se un fatto aggiorna uno già in memoria, indica il suo id in sostituisce. Se non c'è niente di nuovo, restituisci una lista vuota. Rispondi solo con JSON.";
+  const richiesta = `MEMORIA ATTUALE:\n${fatti.map(f => `- [${f.id}] ${f.testo}`).join("\n") || "vuota"}\n\nCONVERSAZIONE RECENTE:\n` +
+    recenti.map(m => `${m.role === "user" ? "TITOLARE" : "ASSISTENTE"}: ${m.content.slice(0, 800)}`).join("\n") +
+    `\n\nJSON: {"fatti":[{"testo":"...","categoria":"una tra ${CATEGORIE.join(", ")}","sostituisce":null}]}`;
+  const r = await pensaJson(env, sistema, richiesta);
+  if (r && Array.isArray(r.dati.fatti) && r.dati.fatti.length) await alRegista(env, "/memoria/impara", { fatti: r.dati.fatti });
+}
+
+async function nuovaProposta(env, richiesta, opz = {}) {
+  const az = await organigramma(env);
+  const prop = await progettaProposta(env, az, richiesta, opz);
+  if (prop.errore) return prop;
+  return (await alRegista(env, "/proposte/salva", { proposta: prop, sostituisce: opz.sostituisce || null })).json();
+}
+async function decidiProposta(env, pid, approva) { return (await alRegista(env, "/proposte/decidi", { pid, approva })).json(); }
+
+async function chat(env, corpo, ctx) {
   const testo = pulisci(corpo.messaggio, 3000).trim();
   if (!testo) return json({ errore: "Messaggio vuoto." }, 400);
   const az = await organigramma(env);
   let agente = corpo.agente ? agenteDi(az, corpo.agente) : null;
   let domanda = testo;
-
-  const incarico = !agente && testo.match(INCARICO);
-  if (incarico) {
-    const r = await (await alRegista(env, "/progetti", { richiesta: incarico[1] })).json();
-    if (r.errore) return json({ risposta: r.errore, motore: "azienda" });
-    return json({ risposta: "Ricevuto. Convoco la riunione con i responsabili e le farò sapere se servono informazioni.", motore: "azienda", progetto: r.progetto.id });
-  }
   const delega = !agente && testo.match(/^\s*(?:jarvis[,\s]+)?(?:chiedi|passa|domanda)\s+(?:a|al|alla|all')\s*([\wàèéìòù]+)[\s,:]+(.+)$/is);
   if (delega) {
     const trovato = az.agenti.find(a => norm(a.nome).trim() === norm(delega[1]).trim());
     if (trovato) { agente = trovato; domanda = delega[2]; }
   }
+  const con = agente ? agente.id : "jarvis";
+  const salva = (risposta, imparaOra = true) => {      // la conversazione si salva in sottofondo, senza far aspettare
+    const lavoro = (async () => {
+      const r = await (await alRegista(env, "/chat/aggiungi", { con, messaggi: [{ role: "user", content: testo }, { role: "assistant", content: risposta }] })).json();
+      if (imparaOra && r.daImparare) { const m = await (await alRegista(env, "/memoria")).json(); await impara(env, r.recenti, m.fatti); }
+    })().catch(e => console.log("memoria", e.message));
+    if (ctx?.waitUntil) ctx.waitUntil(lavoro);
+    return lavoro;
+  };
+  const rispondi = (risposta, motore, extra = {}) => { salva(risposta, motore !== "memoria"); return json({ risposta, motore, agente: agente ? { id: agente.id, nome: agente.nome } : null, ...extra }); };
+
+  const incarico = !agente && testo.match(INCARICO);
+  if (incarico) {
+    const r = await (await alRegista(env, "/progetti", { richiesta: incarico[1] })).json();
+    if (r.errore) return rispondi(r.errore, "azienda");
+    return rispondi("Ricevuto. Convoco la riunione con i responsabili e le farò sapere se servono informazioni.", "azienda", { progetto: r.progetto.id });
+  }
+  if (!agente && testo.split(/\s+/).length <= 6 && (SI.test(testo) || NO.test(testo))) {
+    const attesa = (((await (await alRegista(env, "/proposte")).json()).proposte) || []).find(x => x.stato === "attesa");
+    if (attesa) {
+      const r = await decidiProposta(env, attesa.id, SI.test(testo));
+      if (r.errore) return rispondi(r.errore, "azienda");
+      return rispondi(SI.test(testo) ? `Perfetto: ${descriviProposta(attesa)} da questo momento fa parte dell'Azienda.` : "Ricevuto, non procedo con la proposta.", "azienda", { aggiornaAzienda: true });
+    }
+  }
+  const nominato = !agente && MODIFICA.test(testo) && az.agenti.find(a => new RegExp("\\b" + a.nome + "\\b", "i").test(testo));
+  if (!agente && (ASSUMI.test(testo) || nominato)) {
+    const r = await nuovaProposta(env, testo, nominato ? { modifica: nominato.id } : {});
+    if (r.errore) return rispondi(r.errore, "azienda");
+    const prop = r.proposta;
+    return rispondi(`Ho preparato una proposta: ${descriviProposta(prop)}. ${prop.motivo} La trova nell'Azienda con tutti i dettagli: approva?`, "azienda", { proposta: prop.id });
+  }
+  if (!agente && RICORDA.test(testo) && !CERCA_NOTE.test(testo)) {
+    const fatto = testo.replace(RICORDA, "").trim();
+    if (!fatto) return rispondi("Cosa desidera che ricordi?", "memoria");
+    await alRegista(env, "/memoria/fatto", { testo: fatto, categoria: "altro" });
+    return rispondi(`Lo terrò a mente, ${env.TITOLO || "signore"}.`, "memoria");
+  }
   if (!agente && APPUNTA.test(testo)) {
     const nota = testo.replace(APPUNTA, "").trim();
-    if (!nota) return json({ risposta: "Cosa desidera che appunti?", motore: "memoria" });
+    if (!nota) return rispondi("Cosa desidera che appunti?", "memoria");
     const note = await leggi(env, "appunti", []);
     note.push({ data: oraItalia().breve, testo: pulisci(nota, 1000) });
-    try { await scrivi(env, "appunti", note.slice(-500)); } catch { return json({ risposta: "La memoria non è collegata: non posso salvare appunti.", motore: "memoria" }); }
-    return json({ risposta: "Appuntato.", motore: "memoria" });
+    try { await scrivi(env, "appunti", note.slice(-500)); } catch { return rispondi("La memoria non è collegata: non posso salvare appunti.", "memoria"); }
+    return rispondi("Appuntato.", "memoria");
   }
 
-  let sistema = personalita(env, agente);
-  if (!agente && CERCA_NOTE.test(testo)) {
-    sistema += "\n\nAppunti dell'utente trovati in memoria (rispondi solo con questi, senza inventare):\n" + ((await cercaAppunti(env, testo)) || "Nessun appunto corrispondente.");
-  }
+  let contesto = { messaggi: [], fatti: [], passati: [], attivo: null };
+  try { contesto = await (await alRegista(env, "/contesto?con=" + con)).json(); } catch (e) { console.log("contesto", e.message); }
+  let sistema = personalita(env, agente) +
+    `\n\nCOSE CHE SAI DEL TITOLARE (usale con naturalezza, senza elencarle; se qualcosa è cambiato, fidati di ciò che dice ora):\n${testoFatti(contesto.fatti)}`;
   if (!agente) {
-    const attivo = (((await (await alRegista(env, "/progetti")).json()).progetti) || []).find(x => ATTIVI.includes(x.stato));
-    if (attivo) sistema += `\n\nIncarico in corso nell'Azienda: "${attivo.titolo}" (stato: ${attivo.stato.replace("_", " ")}, domande aperte per il titolare: ${attivo.domande}).`;
+    if (CERCA_NOTE.test(testo)) sistema += "\n\nAppunti trovati (rispondi solo con questi, senza inventare):\n" + ((await cercaAppunti(env, testo)) || "Nessun appunto corrispondente.");
+    if (contesto.passati.length) sistema += `\n\nINCARICHI COMPLETATI DALL'AZIENDA (le relazioni sono nell'Archivio):\n${testoPassati(contesto.passati, null, 8)}`;
+    if (contesto.attivo) sistema += `\n\nIncarico in corso nell'Azienda: "${contesto.attivo.titolo}" (stato: ${contesto.attivo.stato.replace("_", " ")}, domande aperte per il titolare: ${contesto.attivo.domande}).`;
+  } else if (contesto.passati.length) {
+    sistema += `\n\nINCARICHI PASSATI DELL'AZIENDA CHE POTREBBERO RIGUARDARTI:\n${testoPassati(contesto.passati, domanda, 3)}`;
   }
-  const storia = (Array.isArray(corpo.storia) ? corpo.storia : []).slice(-MAX_STORIA)
-    .filter(m => m && (m.role === "user" || m.role === "assistant") && m.content)
-    .map(m => ({ role: m.role, content: pulisci(m.content, 2000) }));
+  const storia = (contesto.messaggi || []).map(m => ({ role: m.role, content: m.content }));
   const risposta = await pensa(env, sistema, [...storia, { role: "user", content: domanda }]);
   if (!risposta) return json({ risposta: "In questo momento non riesco a raggiungere nessuno dei miei motori. Riprovi tra poco.", motore: "nessuno" });
-  return json({ risposta: risposta.testo, motore: risposta.motore, agente: agente ? { id: agente.id, nome: agente.nome } : null });
+  return rispondi(risposta.testo, risposta.motore);
 }
 
 // ===================================================================================== ORGANIGRAMMA ===
@@ -622,9 +868,50 @@ async function eliminaAgente(env, id) {
   return json({ azienda: az });
 }
 
+// ============================================================================================= VOCE ===
+// La voce di Jarvis: sintesi vocale di Gemini (gratuita con la stessa chiave), restituita come file WAV.
+const VOCI_MODELLI = ["gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"];
+const REGIA_VOCE = "# AUDIO PROFILE: Jarvis\nA refined digital butler.\n\n### DIRECTOR'S NOTES\nLanguage: Italian. Accent: refined, subtle British. " +
+  "Style: calm, precise, with dry understated wit. Pace: natural conversational pace, not slowly.\n" +
+  "Speak only the text after the TRANSCRIPT heading. Never read these notes aloud.\n\n#### TRANSCRIPT\n";
+
+function inWav(pcm, frequenza) {
+  const h = new DataView(new ArrayBuffer(44)), scrivi = (o, t) => [...t].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  scrivi(0, "RIFF"); h.setUint32(4, 36 + pcm.length, true); scrivi(8, "WAVE"); scrivi(12, "fmt "); h.setUint32(16, 16, true);
+  h.setUint16(20, 1, true); h.setUint16(22, 1, true); h.setUint32(24, frequenza, true); h.setUint32(28, frequenza * 2, true);
+  h.setUint16(32, 2, true); h.setUint16(34, 16, true); scrivi(36, "data"); h.setUint32(40, pcm.length, true);
+  const out = new Uint8Array(44 + pcm.length); out.set(new Uint8Array(h.buffer)); out.set(pcm, 44); return out;
+}
+
+async function voce(env, testo, ctx) {
+  testo = pulisci(testo, 700).replace(/[*#_`>|]/g, "").trim();
+  if (!testo || !env.GEMINI_API_KEY) return json({ errore: "Voce non disponibile." }, 503);
+  const nome = env.VOCE_GEMINI || "Alnilam";
+  const impronta = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nome + "|" + testo)))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const chiave = new Request("https://voce.jarvis/" + impronta), cache = typeof caches !== "undefined" ? caches.default : null;
+  if (cache) { const c = await cache.match(chiave); if (c) return c; }        // frasi già dette: audio pronto, nessuna chiamata
+  const corpo = JSON.stringify({ contents: [{ parts: [{ text: REGIA_VOCE + testo }] }],
+    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: nome } } } } });
+  for (const modello of env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI) {
+    try {
+      const r = await fetch(GEMINI_URL + modello + ":generateContent", { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: corpo });
+      if (!r.ok) { console.log("Voce", modello, r.status); continue; }
+      const parte = (await r.json()).candidates?.[0]?.content?.parts?.find(x => x.inlineData);
+      if (!parte) continue;
+      const bin = atob(parte.inlineData.data), pcm = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) pcm[i] = bin.charCodeAt(i);
+      const frequenza = Number((parte.inlineData.mimeType || "").match(/rate=(\d+)/)?.[1]) || 24000;
+      const risposta = new Response(inWav(pcm, frequenza), { headers: { "content-type": "audio/wav", "cache-control": "public, max-age=2592000", "x-voce": modello } });
+      if (cache && ctx?.waitUntil) ctx.waitUntil(cache.put(chiave, risposta.clone()));
+      return risposta;
+    } catch (e) { console.log("Voce errore", modello, e.message); }
+  }
+  return json({ errore: "Voce non disponibile in questo momento." }, 503);
+}
+
 // ============================================================================================ PORTA ===
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url), via = url.pathname;
     if (!via.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (via === "/api/config") return json({ nome: env.NOME || "", titolo: env.TITOLO || "signore", protetto: !!env.JARVIS_PASSWORD });
@@ -640,12 +927,28 @@ export default {
     try {
       if (via === "/api/stato") return json({ servizi: [
         { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN },
-        { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }] });
-      if (via === "/api/chat" && request.method === "POST") return chat(env, corpo);
+        { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY }] });
+      if (via === "/api/chat" && request.method === "POST") return chat(env, corpo, ctx);
+      if (via === "/api/voce" && request.method === "POST") return voce(env, corpo.testo, ctx);
+      if (via === "/api/chat/storia") return alRegista(env, "/chat" + url.search);
+      if (via === "/api/chat/cancella" && request.method === "POST") return alRegista(env, "/chat/cancella", corpo);
+      if (via === "/api/memoria") return alRegista(env, "/memoria");
+      if (via.startsWith("/api/memoria/") && request.method === "POST") return alRegista(env, via.slice(4), corpo);
+      if (via === "/api/conoscenze/elimina" && request.method === "POST") {
+        const lista = await leggi(env, "conoscenze", []), i = Number(corpo.indice);
+        if (Number.isInteger(i) && i >= 0 && i < lista.length && lista[i].domanda === corpo.domanda) { lista.splice(i, 1); await scrivi(env, "conoscenze", lista); }
+        return json({ conoscenze: lista });
+      }
       if (via === "/api/appunti") return json({ appunti: (await leggi(env, "appunti", [])).slice(-200) });
 
       if (via === "/api/azienda") return json(await organigramma(env));
       if (via === "/api/azienda/agente" && request.method === "POST") return salvaAgente(env, corpo);
+      if (via === "/api/azienda/proposte") return alRegista(env, "/proposte");
+      if (via === "/api/azienda/proposta" && request.method === "POST") {
+        const r = await nuovaProposta(env, pulisci(corpo.richiesta, 1500), { modifica: corpo.modifica || null, nota: corpo.nota ? pulisci(corpo.nota, 1000) : null, sostituisce: corpo.sostituisce || null });
+        return r.errore ? json(r, 400) : json(r);
+      }
+      if (via === "/api/azienda/decidi" && request.method === "POST") { const r = await decidiProposta(env, corpo.pid, !!corpo.approva); return r.errore ? json(r, 400) : json(r); }
       if (via === "/api/azienda/elimina" && request.method === "POST") return eliminaAgente(env, id);
       if (via === "/api/conoscenze") return json({ conoscenze: (await leggi(env, "conoscenze", [])).slice(-300) });
 

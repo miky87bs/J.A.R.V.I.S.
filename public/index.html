@@ -146,6 +146,13 @@ textarea.campo{min-height:90px;resize:vertical}
 .domanda .chi i{width:10px;height:10px;border-radius:50%}
 .domanda p{margin:0;font-size:17px}
 .domanda textarea{min-height:60px}
+.proposta{border:1px solid rgba(180,140,255,.7);border-radius:3px 12px 3px 12px;padding:10px 12px;background:rgba(30,16,48,.5);display:grid;gap:8px}
+.proposta h3{margin:0;font:600 13px Orbitron,sans-serif;letter-spacing:.08em;color:#cdb4ff}
+.proposta p{margin:0}
+.proposta .figura{border-left:3px solid var(--col);padding:4px 0 4px 10px}
+.proposta .figura b{color:var(--col);font:600 14px Orbitron,sans-serif;letter-spacing:.04em}
+.proposta details{font-size:15px;opacity:.9}.proposta summary{cursor:pointer;color:var(--c1);padding:4px 0}
+.proposta details p{white-space:pre-wrap;margin-top:4px}
 #verbale{display:flex;flex-direction:column;gap:6px;font-size:15px}
 .voce{border-left:2px solid var(--col,var(--c2));padding:2px 0 2px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
 .voce small{display:block;font:600 9px Orbitron,sans-serif;letter-spacing:.15em;color:var(--col,var(--c2));opacity:.9}
@@ -160,7 +167,7 @@ textarea.campo{min-height:90px;resize:vertical}
   .corpo{grid-template-columns:minmax(0,1fr)}
   #azienda{overflow-y:auto}
   #azienda .scheda{height:auto;display:block}
-  #torre{overflow:visible;order:3}#lato{display:contents}#pProgetto{order:1}#pDomande{order:2}#pVerbale{order:4}.corpo{gap:12px}
+  #torre{overflow:visible;order:3}#lato{display:contents}#pProgetto{order:1}#pProposte{order:2}#pDomande{order:2}#pVerbale{order:4}.corpo{gap:12px}
 }
 @media (max-width:900px){
   .hud{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom))}
@@ -177,7 +184,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <aside id="sx">
     <section class="panel"><div id="clock">--:--</div><div id="date"></div></section>
@@ -206,11 +213,12 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="velo" id="azienda" role="dialog" aria-modal="true" aria-labelledby="azT">
   <div class="scheda">
     <div class="testa"><div><h2 id="azT">AZIENDA</h2><p>Lei in cima, Jarvis come CEO, la sala riunioni e i team ai piani.</p></div>
-      <div class="fila"><button type="button" id="velocita" title="Velocità delle animazioni">Velocità 1×</button><button type="button" id="apriArchivio">Archivio</button><button type="button" data-chiudi>Chiudi</button></div></div>
+      <div class="fila"><button type="button" id="nuovoTeam">Nuovo team</button><button type="button" id="velocita" title="Velocità delle animazioni">Velocità 1×</button><button type="button" id="apriArchivio">Archivio</button><button type="button" data-chiudi>Chiudi</button></div></div>
     <div class="corpo">
       <div id="torre"><div id="palazzo"></div></div>
       <div id="lato">
         <section class="panel" id="pProgetto"></section>
+        <section class="panel" id="pProposte" hidden><h2>Proposte di Jarvis</h2><div id="proposte" style="display:grid;gap:10px"></div></section>
         <section class="panel" id="pDomande" hidden><h2>Domande per lei</h2><div id="domande" style="display:grid;gap:10px"></div></section>
         <section class="panel" id="pVerbale"><h2>Verbale</h2><div id="verbale"><p class="vuoto">Qui comparirà tutto ciò che si dice in sala riunioni.</p></div></section>
       </div>
@@ -221,15 +229,19 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="panel" id="scheda-omino" role="dialog" aria-label="Agente"><h3 id="soNome"></h3><p id="soRuolo"></p><div class="fila" id="soAz"></div></div>
 
 <div class="velo" id="editor" role="dialog" aria-modal="true" aria-labelledby="edT" style="z-index:25">
-  <div class="scheda">
-    <div class="testa"><h2 id="edT">NUOVO AGENTE</h2><button type="button" data-chiudi>Annulla</button></div>
-    <form class="modulo" id="edF">
-      <label>Nome<input class="campo" id="edNome" maxlength="30" required></label>
-      <label>Ruolo<input class="campo" id="edRuolo" maxlength="80" placeholder="Es. esperto di contabilità"></label>
-      <label>Istruzioni di lavoro<textarea class="campo" id="edIstr" maxlength="4000" placeholder="Cosa fa, come lavora, cosa deve chiedere prima di rispondere, cosa non deve fare."></textarea></label>
-      <p class="avviso" id="edE"></p>
-      <div class="fila"><button class="pieno" type="submit">Salva</button><button type="button" class="rosso" id="edDel" hidden>Licenzia</button></div>
-    </form>
+  <div class="scheda" style="max-width:760px">
+    <div class="testa"><div><h2 id="edT"></h2><p id="edRuolo"></p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <section class="panel"><h2>Istruzioni di lavoro</h2><p id="edIstr" style="white-space:pre-wrap;margin:0;font-size:17px"></p></section>
+    <section class="panel" style="margin-top:14px"><h2>Vuole cambiarlo?</h2>
+      <form id="edF" style="display:grid;gap:8px"><textarea class="campo" id="edMod" maxlength="1000" placeholder="Dica a Jarvis cosa cambiare: Jarvis prepara la nuova versione e lei la approva."></textarea>
+      <div class="fila"><button class="pieno" type="submit">Chiedi a Jarvis</button><button type="button" class="rosso" id="edDel">Licenzia</button></div><p class="avviso" id="edE"></p></form></section>
+  </div>
+</div>
+
+<div class="velo" id="richiesta" role="dialog" aria-modal="true" aria-labelledby="riT" style="z-index:25">
+  <div class="scheda" style="max-width:640px">
+    <div class="testa"><div><h2 id="riT">ASSUMI</h2><p id="riSotto">Descriva di cosa ha bisogno: Jarvis progetta la figura e lei approva.</p></div><button type="button" data-chiudi>Annulla</button></div>
+    <form id="riF" style="display:grid;gap:8px"><textarea class="campo" id="riTesto" maxlength="1500"></textarea><button class="pieno" type="submit">Chiedi a Jarvis</button><p class="avviso" id="riE"></p></form>
   </div>
 </div>
 
@@ -237,6 +249,21 @@ textarea.campo{min-height:90px;resize:vertical}
   <div class="scheda" style="max-width:860px">
     <div class="testa"><div><h2 id="arT">ARCHIVIO</h2><p>Ogni incarico con la sua richiesta e la relazione in PDF.</p></div><button type="button" data-chiudi>Chiudi</button></div>
     <div id="arLista"></div>
+  </div>
+</div>
+
+<div class="velo" id="memoria" role="dialog" aria-modal="true" aria-labelledby="meT">
+  <div class="scheda" style="max-width:900px">
+    <div class="testa"><div><h2 id="meT">MEMORIA</h2><p>Tutto quello che Jarvis sa di lei. Lo usano anche gli agenti dell'Azienda.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div style="display:grid;gap:14px">
+      <section class="panel"><h2>Cosa so di lei</h2>
+        <div class="fila" style="justify-content:space-between;margin-bottom:8px"><label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:10px"><input type="checkbox" id="meImpara" style="width:22px;height:22px;accent-color:var(--c1)"> Impara da solo dalle conversazioni</label><span class="vuoto" id="meConta"></span></div>
+        <form id="meNuovo" class="fila" style="margin-bottom:10px"><input class="campo" id="meTesto" maxlength="400" placeholder="Aggiunga qualcosa, es. Sono vegetariano" style="flex:1 1 260px"><button class="pieno" type="submit">Ricorda</button></form>
+        <div id="meFatti"></div></section>
+      <section class="panel"><h2>Risposte date agli agenti</h2><div id="meConoscenze"></div></section>
+      <section class="panel"><h2>Conversazioni salvate</h2><div id="meChat"></div></section>
+      <section class="panel"><h2>Incarichi passati</h2><p class="vuoto" id="mePassati"></p><button type="button" id="meArchivio" style="margin-top:8px">Apri l'archivio</button></section>
+    </div>
   </div>
 </div>
 
@@ -251,7 +278,7 @@ textarea.campo{min-height:90px;resize:vertical}
 {
 // ===== Impostazioni facili da cambiare =====
 const VELOCITA_VOCE = 1.0, TONO_VOCE = 0.85;
-const SUGGERIMENTI = ['Nuovo incarico: organizzami un weekend a Lisbona','Appunta: chiamare il commercialista','Cosa ho scritto sul commercialista?','Presentati, Jarvis'];
+const SUGGERIMENTI = ['Nuovo incarico: organizzami un weekend a Lisbona','Ricorda che sono vegetariano','Cosa sai di me?','Presentati, Jarvis'];
 const ALTEZZA_PIANO = 124;
 // ===========================================
 
@@ -263,7 +290,6 @@ let chiave = '';
 try { chiave = localStorage.getItem('jarvis_chiave') || ''; } catch(_) {}
 let AZ = {team: [], agenti: []};
 let attivo = null;                              // agente con cui si parla nella chat (null = Jarvis)
-const storie = {};
 let stato = 'standby';
 
 // ===== Nucleo animato della plancia =====
@@ -347,7 +373,7 @@ async function avvio(){
     const box = $('servizi'); box.replaceChildren();
     s.servizi.forEach(x => { const r = document.createElement('div'); r.className = 'row';
       r.innerHTML = '<i class="dot'+(x.ok?'':' off')+'"></i><span></span><span class="s">'+(x.ok?'attivo':'spento')+'</span>'; r.children[1].textContent = x.nome; box.append(r); });
-    AZ = await api('azienda'); costruisciPalazzo();
+    AZ = await api('azienda'); costruisciPalazzo(); caricaStoria('jarvis');
     await riprendi();
   } catch(e){ if (e.message !== 'accesso') messaggio('jarvis', 'SISTEMA', e.message); }
 }
@@ -358,15 +384,65 @@ function vocePreferita(){ const v = speechSynthesis.getVoices().filter(x => x.la
   return v.find(x => /luca|diego|cosimo|male|uomo/i.test(x.name)) || v.find(x => /google/i.test(x.name)) || v[0]; }
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 let dopoParlato = null;
-function parla(testo){
-  const fine = () => { if (dopoParlato){ const f = dopoParlato; dopoParlato = null; f(); } };
-  if (!('speechSynthesis' in window)){ imposta('standby'); fine(); return; }
-  speechSynthesis.cancel();
+// Due voci: quella di Jarvis (Gemini, naturale, generata sul server) e, di riserva, quella del browser.
+let vocePagina = null, turnoVoce = 0, voceGemini = true;
+const SILENZIO = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+function pezziVoce(t){                                    // frasi raggruppate in pezzi brevi: il primo arriva prima
+  const frasi = t.replace(/[*#_`>|]/g, '').replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*\s*/g) || [t], out = [];
+  let cur = '';
+  for (const f of frasi){ const lim = out.length ? 320 : 160; if ((cur + f).length > lim && cur){ out.push(cur.trim()); cur = f; } else cur += f; }
+  if (cur.trim()) out.push(cur.trim()); return out;
+}
+async function audioDi(testo){
+  const r = await fetch('/api/voce', {method: 'POST', headers: {'content-type': 'application/json', 'x-jarvis-chiave': chiave}, body: JSON.stringify({testo})});
+  if (!r.ok) throw new Error('voce'); return URL.createObjectURL(await r.blob());
+}
+function suona(url, mio){ return new Promise(ok => {
+  const a = vocePagina || (vocePagina = new Audio()); a.src = url;
+  const fine = v => { a.onended = a.onerror = null; URL.revokeObjectURL(url); ok(v); };
+  a.onended = () => fine(true); a.onerror = () => fine(false);
+  a.play().then(() => { if (mio === turnoVoce) imposta('parla'); }).catch(() => fine(false)); }); }
+function fermaVoce(){ turnoVoce++; if (vocePagina){ vocePagina.pause(); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+
+async function parla(testo){
+  const mio = ++turnoVoce;
+  const fine = () => { if (mio !== turnoVoce) return; if (stato === 'parla' || stato === 'elabora') imposta('standby');
+    if (dopoParlato){ const f = dopoParlato; dopoParlato = null; f(); } };
+  imposta('standby');
+  if (vocePagina) vocePagina.pause(); if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (!testo) { fine(); return; }
+  if (voceGemini){
+    const pezzi = pezziVoce(testo); let i = 0, prossimo = audioDi(pezzi[0]);
+    try {
+      for (; i < pezzi.length; i++){
+        const url = await prossimo; if (mio !== turnoVoce) return;
+        if (i + 1 < pezzi.length){ prossimo = audioDi(pezzi[i+1]); prossimo.catch(() => {}); }    // il pezzo dopo si prepara mentre parla
+        if (!await suona(url, mio)) throw new Error('riproduzione');
+        if (mio !== turnoVoce) return;
+      }
+      fine(); return;
+    } catch(_) {
+      if (mio !== turnoVoce) return;
+      if (i === 0) voceGemini = false;                   // voce di Jarvis non disponibile: per ora uso quella del browser
+      setTimeout(() => { voceGemini = true; }, 10 * 60000);
+      testo = pezzi.slice(i).join(' ');
+    }
+  }
+  voceBrowser(testo, mio, fine);
+}
+function voceBrowser(testo, mio, fine){
+  if (!('speechSynthesis' in window)){ fine(); return; }
   const u = new SpeechSynthesisUtterance(testo.replace(/[*#_`>|]/g,'')); u.lang = 'it-IT'; u.rate = VELOCITA_VOCE; u.pitch = TONO_VOCE;
   const v = vocePreferita(); if (v) u.voice = v;
-  u.onstart = () => imposta('parla'); u.onend = u.onerror = () => { imposta('standby'); fine(); };
-  speechSynthesis.speak(u);
+  let sicura = setTimeout(fine, 3000);                   // se il browser blocca la voce non arriva nessun avviso
+  u.onstart = () => { clearTimeout(sicura); if (mio === turnoVoce) imposta('parla'); sicura = setTimeout(fine, 20000 + testo.length * 120); };
+  u.onend = u.onerror = () => { clearTimeout(sicura); fine(); };
+  try { speechSynthesis.speak(u); } catch(_) { fine(); }
 }
+// iPhone e iPad sbloccano l'audio solo dopo un tocco: lo "accendo" al primo tocco, in silenzio
+addEventListener('pointerdown', function sblocca(){ removeEventListener('pointerdown', sblocca);
+  try { vocePagina = vocePagina || new Audio(); vocePagina.src = SILENZIO; vocePagina.play().catch(() => {}); } catch(_) {}
+  try { if ('speechSynthesis' in window){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch(_) {} });
 
 // ===== Chat della plancia =====
 function messaggio(chi, nome, testo, colore){ const box = $('storico'), d = document.createElement('div'); d.className = 'msg'+(chi==='io'?' io':'');
@@ -374,17 +450,16 @@ function messaggio(chi, nome, testo, colore){ const box = $('storico'), d = docu
   d.append(document.createTextNode(testo)); box.append(d); while (box.children.length > 60) box.firstChild.remove(); box.scrollTop = box.scrollHeight; }
 async function invia(testo){
   testo = testo.trim(); if (!testo) return;
-  const k = attivo ? attivo.id : 'jarvis', storia = storie[k] ||= [];
   messaggio('io', '', testo); imposta('elabora');
   try {
-    const d = await api('chat', {messaggio: testo, agente: attivo ? attivo.id : null, storia});
+    const d = await api('chat', {messaggio: testo, agente: attivo ? attivo.id : null});
     const chi = d.agente ? AZ.agenti.find(a => a.id === d.agente.id) : null;
-    const dest = storie[chi ? chi.id : k] ||= [];
-    dest.push({role:'user', content: testo}, {role:'assistant', content: d.risposta}); if (dest.length > 20) dest.splice(0, dest.length-20);
     messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null);
     if (d.motore) $('motore').textContent = 'Motore: '+d.motore;
     parla(d.risposta);
     if (d.progetto){ visto = 0; await caricaProgetto(d.progetto); apriAzienda(); osserva(); }
+    if (d.proposta){ proposteAnnunciate.add(d.proposta); await caricaProposte(); }
+    if (d.aggiornaAzienda){ AZ = await api('azienda'); costruisciPalazzo(); await caricaProposte(); if (progetto) osserva(); }
   } catch(e){ imposta('standby'); if (e.message !== 'accesso') messaggio('x', 'SISTEMA', 'Il collegamento con il cervello non risponde: '+e.message); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value; $('q').value = ''; invia(q); };
@@ -395,7 +470,7 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, ascoltoContinuo = false, sveglia = null;
 function ascoltaUnaVolta(){
   if (!SR){ messaggio('x','SISTEMA','Il microfono funziona con Chrome, Edge o Safari.'); return; }
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  fermaVoce();
   rec = new SR(); rec.lang = 'it-IT'; rec.interimResults = true; rec.continuous = false; let inviato = false;
   rec.onstart = () => { imposta('ascolto'); $('m').textContent = 'Ascolto'; };
   rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; $('q').value = t;
@@ -427,10 +502,17 @@ document.querySelectorAll('[data-chiudi]').forEach(b => b.onclick = () => chiudi
 addEventListener('keydown', e => { if (e.key !== 'Escape') return;
   if ($('scheda-omino').classList.contains('aperto')){ chiudiScheda(); return; }
   const aperti = [...document.querySelectorAll('.velo.aperto')].filter(v => v.id !== 'accesso'); if (aperti.length) chiudi(aperti[aperti.length-1].id); });
-function collega(a){ attivo = a; const l = $('linea'); l.style.display = 'block'; l.style.color = coloreTeam(a.team); l.textContent = 'IN LINEA: '+a.nome.toUpperCase()+' · '+a.ruolo.toUpperCase();
+async function caricaStoria(con){
+  const box = $('storico'); box.replaceChildren();
+  try { const m = (await api('chat/storia?con='+encodeURIComponent(con))).messaggi || [];
+    const a = AZ.agenti.find(x => x.id === con), nome = a ? a.nome.toUpperCase() : 'JARVIS', col = a ? coloreTeam(a.team) : null;
+    m.slice(-30).forEach(x => messaggio(x.role === 'user' ? 'io' : 'x', nome, x.content, col));
+  } catch(_) {}
+}
+function collega(a){ attivo = a; caricaStoria(a.id).then(() => messaggio('x','JARVIS','Le passo '+a.nome+', '+a.ruolo+'.')); const l = $('linea'); l.style.display = 'block'; l.style.color = coloreTeam(a.team); l.textContent = 'IN LINEA: '+a.nome.toUpperCase()+' · '+a.ruolo.toUpperCase();
   const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Torna a Jarvis'; b.onclick = scollega; l.append(b);
-  $('q').placeholder = 'Scriva a '+a.nome; messaggio('x','JARVIS','Le passo '+a.nome+', '+a.ruolo+'.'); }
-function scollega(){ attivo = null; $('linea').style.display = 'none'; $('q').placeholder = 'Chieda a Jarvis'; messaggio('x','JARVIS','Sono di nuovo qui, '+chiamata()+'.'); }
+  $('q').placeholder = 'Scriva a '+a.nome; }
+function scollega(){ attivo = null; $('linea').style.display = 'none'; $('q').placeholder = 'Chieda a Jarvis'; caricaStoria('jarvis').then(() => messaggio('x','JARVIS','Sono di nuovo qui, '+chiamata()+'.')); }
 
 // ================================================================================ AZIENDA: il palazzo ===
 let VEL = 1;
@@ -555,6 +637,7 @@ async function evento(e){
   if (e.t === 'vai'){ const chi = e.chi.filter(id => omini[id]); await Promise.all(chi.map((id, i) => attesa(i*110/VEL).then(() => muovi(id, e.dove)))); }
   else if (e.t === 'dice') await fumetto(e.chi, e.testo, false);
   else if (e.t === 'chiede'){ if (omini[e.chi]) omini[e.chi].el.classList.add('attesa'); await fumetto(e.chi, e.testo, true); }
+  else if (e.t === 'aggiorna'){ AZ = await api('azienda'); costruisciPalazzo(); if (visibile()) disponi(); }
   else if (e.t === 'lavora'){ await lavoraAnim(e.chi); await attesa((visibile() ? 1400 : 0) / VEL); }
 }
 
@@ -575,17 +658,66 @@ function apriScheda(id, el){
 function chiudiScheda(){ $('scheda-omino').classList.remove('aperto'); $('soNome').style.color = ''; }
 document.addEventListener('click', e => { if (!e.target.closest('#scheda-omino') && !e.target.closest('.omino')) chiudiScheda(); });
 
-// editor degli agenti
-let inModifica = null, pianoNuovo = null;
-function modifica(a, team){ inModifica = a; pianoNuovo = team || null;
-  $('edT').textContent = a ? a.nome.toUpperCase() : 'NUOVO AGENTE · ' + ((AZ.team.find(t => t.id === team) || {}).nome || '').toUpperCase();
-  $('edNome').value = a?.nome || ''; $('edRuolo').value = a?.ruolo || ''; $('edIstr').value = a?.istruzioni || '';
-  $('edDel').hidden = !a || a.capo; $('edE').textContent = ''; apri('editor'); setTimeout(() => $('edNome').focus(), 50); }
-$('edF').onsubmit = async e => { e.preventDefault();
-  try { const d = await api('azienda/agente', {id: inModifica?.id, team: pianoNuovo, nome: $('edNome').value, ruolo: $('edRuolo').value, istruzioni: $('edIstr').value});
-    AZ = d.azienda; if (attivo && attivo.id === d.agente.id) attivo = d.agente; costruisciPalazzo(); if (progetto) mostraProgetto(); chiudi('editor'); } catch(err){ $('edE').textContent = err.message; } };
-$('edDel').onclick = async () => { const b = $('edDel'); if (b.dataset.conferma !== '1'){ b.dataset.conferma = '1'; b.textContent = 'Confermi?'; setTimeout(() => { b.dataset.conferma = ''; b.textContent = 'Licenzia'; }, 3000); return; }
-  try { const d = await api('azienda/elimina', {id: inModifica.id}); AZ = d.azienda; if (attivo && attivo.id === inModifica.id) scollega(); costruisciPalazzo(); chiudi('editor'); } catch(err){ $('edE').textContent = err.message; } };
+// scheda agente: la configurazione la decide Jarvis, lei approva
+let inModifica = null;
+function modifica(a, team){
+  if (!a){ chiediAssunzione(team); return; }
+  inModifica = a; $('edT').textContent = a.nome.toUpperCase(); $('edT').style.color = coloreTeam(a.team);
+  $('edRuolo').textContent = a.ruolo + ' · ' + ((AZ.team.find(t => t.id === a.team) || {}).nome || '') + (a.capo ? ' · capo del team' : '');
+  $('edIstr').textContent = a.istruzioni; $('edMod').value = ''; $('edE').textContent = ''; $('edDel').hidden = !!a.capo; apri('editor'); }
+$('edF').onsubmit = async e => { e.preventDefault(); const t = $('edMod').value.trim(); if (!t) return; const b = $('edF').querySelector('[type=submit]');
+  b.disabled = true; $('edE').textContent = 'Jarvis sta preparando la nuova versione…';
+  try { await api('azienda/proposta', {richiesta: 'Modifica di '+inModifica.nome+': '+t, modifica: inModifica.id}); chiudi('editor'); await caricaProposte(); apriAzienda(); }
+  catch(err){ $('edE').textContent = err.message; } b.disabled = false; };
+$('edDel').onclick = () => conferma($('edDel'), async () => { try { const d = await api('azienda/elimina', {id: inModifica.id}); AZ = d.azienda; if (attivo && attivo.id === inModifica.id) scollega(); costruisciPalazzo(); disponi(); chiudi('editor'); } catch(err){ $('edE').textContent = err.message; } });
+
+let contestoRichiesta = '';
+function chiediAssunzione(team){
+  const t = AZ.team.find(x => x.id === team);
+  contestoRichiesta = t ? 'Assunzione nel ' + t.nome + ': ' : 'Nuovo team: ';
+  $('riT').textContent = t ? 'ASSUMI · ' + t.nome.toUpperCase() : 'NUOVO TEAM';
+  $('riSotto').textContent = t ? 'Che figura serve in questo piano? Jarvis la progetta e lei approva.' : 'Di cosa deve occuparsi il nuovo team? Jarvis crea il capo, le figure e il nuovo piano; lei approva.';
+  $('riTesto').placeholder = t ? 'Es. un esperto di fiscalità per partite IVA' : 'Es. un team Finanza personale: budget, investimenti, tasse';
+  $('riTesto').value = ''; $('riE').textContent = ''; apri('richiesta'); setTimeout(() => $('riTesto').focus(), 50);
+}
+$('nuovoTeam').onclick = () => chiediAssunzione(null);
+$('riF').onsubmit = async e => { e.preventDefault(); const t = $('riTesto').value.trim(); if (!t) return; const b = $('riF').querySelector('button');
+  b.disabled = true; $('riE').textContent = 'Jarvis sta progettando la proposta…';
+  try { await api('azienda/proposta', {richiesta: contestoRichiesta + t}); chiudi('richiesta'); await caricaProposte(); }
+  catch(err){ $('riE').textContent = err.message; } b.disabled = false; };
+
+async function caricaProposte(){ try { PROPOSTE = (await api('azienda/proposte')).proposte || []; } catch(_) { return; } disegnaProposte(); aggiornaBadge(); }
+const proposteAnnunciate = new Set();
+function disegnaProposte(){
+  const attese = PROPOSTE.filter(x => x.stato === 'attesa'), box = $('proposte');
+  $('pProposte').hidden = !attese.length; box.replaceChildren();
+  attese.forEach(pr => {
+    const c = document.createElement('div'); c.className = 'proposta';
+    const h = document.createElement('h3'); h.textContent = pr.tipo === 'modifica' ? 'MODIFICA DI ' + pr.agenti[0].nome.toUpperCase() : pr.tipo === 'team' ? 'NUOVO TEAM · ' + pr.team.nome.toUpperCase() : 'PROPOSTA DI ASSUNZIONE'; c.append(h);
+    if (pr.motivo){ const m = document.createElement('p'); m.textContent = pr.motivo; c.append(m); }
+    pr.agenti.forEach(a => { const f = document.createElement('div'); f.className = 'figura';
+      const col = pr.team && a.team === pr.team.id ? pr.team.colore : coloreTeam(a.team); f.style.setProperty('--col', col);
+      const piano = pr.team && a.team === pr.team.id ? pr.team.nome : (AZ.team.find(t => t.id === a.team) || {}).nome || '';
+      f.innerHTML = '<b></b><p></p><details><summary>Istruzioni di lavoro</summary><p></p></details>';
+      f.querySelector('b').textContent = a.nome + (a.capo ? ' · capo' : ''); f.querySelector('p').textContent = a.ruolo + ' · ' + piano;
+      f.querySelector('details p').textContent = a.istruzioni; c.append(f); });
+    const fila = document.createElement('div'); fila.className = 'fila';
+    const decidi = async approva => { fila.querySelectorAll('button').forEach(b => b.disabled = true);
+      try { const d = await api('azienda/decidi', {pid: pr.id, approva}); if (d.azienda){ AZ = d.azienda; costruisciPalazzo(); disponi(); }
+        messaggio('x', 'JARVIS', approva ? 'Proposta approvata: benvenuti in Azienda.' : 'Proposta rifiutata.'); await caricaProposte(); if (pr.progetto) osserva(); }
+      catch(err){ fila.querySelectorAll('button').forEach(b => b.disabled = false); alertino(c, err.message); } };
+    const bott = (t, f, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (cls) b.className = cls; b.onclick = f; fila.append(b); return b; };
+    bott('Approva', () => decidi(true), 'pieno'); bott('Rifiuta', () => decidi(false), 'rosso');
+    bott('Chiedi modifiche', () => { if (c.querySelector('form')) return; const f = document.createElement('form'); f.style.cssText = 'display:grid;gap:8px';
+      f.innerHTML = '<textarea class="campo" maxlength="1000" placeholder="Cosa deve cambiare Jarvis?"></textarea><button class="pieno" type="submit">Invia a Jarvis</button>';
+      f.onsubmit = async e => { e.preventDefault(); const nota = f.querySelector('textarea').value.trim(); if (!nota) return; f.querySelector('button').disabled = true; f.querySelector('button').textContent = 'Jarvis rifà la proposta…';
+        try { await api('azienda/proposta', {richiesta: pr.richiesta, nota, sostituisce: pr.id, modifica: pr.tipo === 'modifica' ? pr.agenti[0].id : null}); await caricaProposte(); }
+        catch(err){ alertino(c, err.message); f.querySelector('button').disabled = false; } };
+      c.append(f); f.querySelector('textarea').focus(); });
+    c.append(fila); box.append(c);
+    if (!proposteAnnunciate.has(pr.id)){ proposteAnnunciate.add(pr.id); parla(chiamata()+', le ho preparato una proposta per l\'Azienda: attendo la sua decisione.'); }
+  });
+}
 
 $('velocita').onclick = () => { VEL = VEL === 1 ? 2 : VEL === 2 ? 4 : 1; $('velocita').textContent = 'Velocità '+VEL+'×'; };
 function apriAzienda(){ apri('azienda'); requestAnimationFrame(disponi); }
@@ -593,7 +725,7 @@ $('apriAzienda').onclick = apriAzienda;
 
 // ============================================================================ AZIENDA: gli incarichi ===
 let progetto = null, inCiclo = false, domandeAnnunciate = new Set();
-const NOMI_STATO = {convocazione:['RIUNIONE INIZIALE','#2ea8ff'], lavoro:['AL LAVORO','#35f2a0'], attesa_risposte:['ATTENDE LE SUE RISPOSTE','#ffb347'], completato:['COMPLETATO','#35f2a0'], annullato:['ANNULLATO','#ff5a5a'], errore:['DA RIFORMULARE','#ff5a5a']};
+const NOMI_STATO = {attesa_autorizzazione:['ATTENDE LA SUA AUTORIZZAZIONE','#b48cff'], convocazione:['RIUNIONE INIZIALE','#2ea8ff'], lavoro:['AL LAVORO','#35f2a0'], attesa_risposte:['ATTENDE LE SUE RISPOSTE','#ffb347'], completato:['COMPLETATO','#35f2a0'], annullato:['ANNULLATO','#ff5a5a'], errore:['DA RIFORMULARE','#ff5a5a']};
 const nomeDi = id => id === 'jarvis' ? 'Jarvis' : id === 'Titolare' ? (CFG.nome || 'Titolare') : (AZ.agenti.find(a => a.id === id) || {}).nome || id;
 const coloreDi = nome => { if (nome === 'Jarvis') return '#7ee8fa'; if (nome === 'Titolare') return '#ffd166'; const a = AZ.agenti.find(x => x.nome === nome); return a ? coloreTeam(a.team) : '#2ea8ff'; };
 
@@ -601,16 +733,18 @@ async function caricaProgetto(id){ progetto = (await api('progetti/leggi?id='+en
 async function riprendi(){
   const lista = (await api('progetti')).progetti || [];
   aggiornaBadge(lista);
-  const vivo = lista.find(x => ['convocazione','lavoro','attesa_risposte'].includes(x.stato));
+  const vivo = lista.find(x => ATTIVI.includes(x.stato)); caricaProposte();
   if (vivo){ await caricaProgetto(vivo.id); visto = progetto.seq || 0; progetto.domande.filter(q => q.stato === 'aperta').forEach(q => domandeAnnunciate.add(q.id)); osserva(); }
   else mostraProgetto();
 }
-function aggiornaBadge(lista){ const n = lista ? lista.reduce((s, x) => s + (['convocazione','lavoro','attesa_risposte'].includes(x.stato) ? x.domande : 0), 0)
-  : progetto ? progetto.domande.filter(q => q.stato === 'aperta').length : 0; $('badge').textContent = n; $('badge').hidden = !n; }
+let ultimeDomande = 0, PROPOSTE = [];
+function aggiornaBadge(lista){ if (lista) ultimeDomande = lista.reduce((s, x) => s + (ATTIVI.includes(x.stato) ? x.domande : 0), 0);
+  else if (progetto) ultimeDomande = progetto.domande.filter(q => q.stato === 'aperta').length;
+  const n = ultimeDomande + PROPOSTE.filter(x => x.stato === 'attesa').length; $('badge').textContent = n; $('badge').hidden = !n; }
 
 // la squadra lavora da sola sul server (il Regista): la pagina guarda e anima le scene nuove
 let visto = 0, osservando = false;
-const ATTIVI = ['convocazione','lavoro','attesa_risposte'];
+const ATTIVI = ['convocazione','lavoro','attesa_risposte','attesa_autorizzazione'];
 async function osserva(){
   if (osservando || !progetto) return; osservando = true;
   try {
@@ -622,7 +756,8 @@ async function osserva(){
       const nuove = (p.scene || []).filter(e => e.seq > visto); visto = Math.max(visto, p.seq || 0);
       progetto = p; mostraProgetto(p.avviso || undefined);
       if (nuove.length){ await recita(nuove); fineLavoro(); }
-      else await attesa(document.hidden ? 30000 : p.stato === 'attesa_risposte' ? 8000 : 2500);
+      else await attesa(document.hidden ? 30000 : p.stato.startsWith('attesa') ? 8000 : 2500);
+      if (p.stato === 'attesa_autorizzazione' || nuove.some(e => e.t === 'aggiorna')) caricaProposte();
     }
   } finally { osservando = false; }
   if (progetto && progetto.stato === 'completato') completato();
@@ -638,7 +773,7 @@ function completato(){
 function mostraProgetto(avviso){
   const box = $('pProgetto'); box.replaceChildren();
   const h = document.createElement('h2'); box.append(h);
-  const p = progetto, vivo = p && ['convocazione','lavoro','attesa_risposte'].includes(p.stato);
+  const p = progetto, vivo = p && ATTIVI.includes(p.stato);
   // riquadro nella plancia
   $('incaricoTesto').textContent = vivo ? p.titolo + ' · ' + NOMI_STATO[p.stato][0].toLowerCase() : 'Nessun incarico in corso. Dica «Nuovo incarico: …».';
   if (!p || !vivo && !avviso && p.stato !== 'completato'){ h.textContent = 'Nuovo incarico per Jarvis'; moduloIncarico(box); disegnaDomande(); disegnaVerbale(); aggiornaBadge(); return; }
@@ -732,6 +867,44 @@ async function apriArchivio(){
 }
 function alertino(el, t){ const p = document.createElement('p'); p.className = 'avviso'; p.textContent = t; el.append(p); }
 $('apriArchivio').onclick = apriArchivio;
+
+// ===== Memoria =====
+const NOMI_CAT = {'persona':'Chi è','famiglia e relazioni':'Famiglia e relazioni','lavoro':'Lavoro','salute e benessere':'Salute e benessere','gusti':'Gusti','viaggi':'Viaggi','obiettivi':'Obiettivi','altro':'Altro'};
+function riga(testo, sotto, azioni){ const r = document.createElement('div'); r.className = 'row'; r.style.flexWrap = 'wrap';
+  const t = document.createElement('span'); t.style.flex = '1 1 240px'; t.textContent = testo; r.append(t);
+  if (sotto){ const s = document.createElement('span'); s.className = 's'; s.textContent = sotto; r.append(s); }
+  azioni.forEach(([etichetta, f, cls]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = etichetta; b.style.minHeight = '36px'; b.style.fontSize = '10px'; if (cls) b.className = cls; b.onclick = () => f(b, r, t); r.append(b); });
+  return r; }
+function conferma(b, f){ if (b.dataset.ok !== '1'){ b.dataset.ok = '1'; const v = b.textContent; b.textContent = 'Sicuro?'; setTimeout(() => { b.dataset.ok = ''; b.textContent = v; }, 3000); return; } f(); }
+async function apriMemoria(){
+  apri('memoria');
+  let m; try { m = await api('memoria'); } catch(e){ $('meFatti').textContent = e.message; return; }
+  $('meImpara').checked = m.impara !== false;
+  $('meConta').textContent = m.fatti.length ? m.fatti.length + ' cose ricordate' : '';
+  const box = $('meFatti'); box.replaceChildren();
+  if (!m.fatti.length) box.innerHTML = '<p class="vuoto">Ancora niente. Parli con Jarvis, oppure dica «Ricorda che…».</p>';
+  const gruppi = {}; m.fatti.forEach(f => (gruppi[f.categoria in NOMI_CAT ? f.categoria : 'altro'] ||= []).push(f));
+  Object.keys(NOMI_CAT).filter(c => gruppi[c]).forEach(c => {
+    const h = document.createElement('h3'); h.className = 'pill'; h.style.cssText = 'display:inline-block;margin:12px 0 4px;color:var(--c2)'; h.textContent = NOMI_CAT[c].toUpperCase(); box.append(h);
+    gruppi[c].slice().reverse().forEach(f => box.append(riga(f.testo, (f.fonte === 'auto' ? 'imparato · ' : '') + f.data, [
+      ['Modifica', (b, r, t) => { const i = document.createElement('input'); i.className = 'campo'; i.value = f.testo; i.maxLength = 400; t.replaceChildren(i); i.focus();
+        b.textContent = 'Salva'; b.onclick = async () => { if (i.value.trim()) await api('memoria/fatto', {fid: f.id, testo: i.value, categoria: f.categoria}); apriMemoria(); }; }],
+      ['Dimentica', b => conferma(b, async () => { await api('memoria/elimina', {fid: f.id}); apriMemoria(); }), 'rosso']])));
+  });
+  try { const c = (await api('conoscenze')).conoscenze || [], bc = $('meConoscenze'); bc.replaceChildren();
+    if (!c.length) bc.innerHTML = '<p class="vuoto">Nessuna risposta ancora.</p>';
+    c.map((x, i) => [x, i]).reverse().forEach(([x, i]) => bc.append(riga(x.agente+' ha chiesto: '+x.domanda+' → '+x.risposta, x.data, [['Dimentica', b => conferma(b, async () => { await api('conoscenze/elimina', {indice: i, domanda: x.domanda}); apriMemoria(); }), 'rosso']])));
+  } catch(_) {}
+  const bch = $('meChat'); bch.replaceChildren(); const conv = Object.entries(m.conversazioni || {});
+  if (!conv.length) bch.innerHTML = '<p class="vuoto">Nessuna conversazione salvata.</p>';
+  conv.forEach(([con, info]) => { const a = AZ.agenti.find(x => x.id === con), nome = con === 'jarvis' ? 'Jarvis' : a ? a.nome+' · '+a.ruolo : con;
+    bch.append(riga(nome+' · '+info.messaggi+' messaggi', 'ultimo '+info.ultimo, [['Cancella', b => conferma(b, async () => { await api('chat/cancella', {con}); if ((attivo ? attivo.id : 'jarvis') === con) $('storico').replaceChildren(); apriMemoria(); }), 'rosso']])); });
+  $('mePassati').textContent = m.passati ? m.passati+' incarichi completati: Jarvis e gli agenti li consultano per non rifare lo stesso lavoro.' : 'Nessun incarico completato ancora.';
+}
+$('apriMemoria').onclick = apriMemoria;
+$('meArchivio').onclick = () => { chiudi('memoria'); apriArchivio(); };
+$('meImpara').onchange = async () => { try { await api('memoria/impostazioni', {impara: $('meImpara').checked}); } catch(_) {} };
+$('meNuovo').onsubmit = async e => { e.preventDefault(); const t = $('meTesto').value.trim(); if (!t) return; await api('memoria/fatto', {testo: t, categoria: 'altro'}); $('meTesto').value = ''; apriMemoria(); };
 
 // ===== Appunti =====
 $('apriAppunti').onclick = async () => { apri('appunti'); const box = $('apLista'); box.textContent = 'Carico…';
