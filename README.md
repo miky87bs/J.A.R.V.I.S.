@@ -24,6 +24,18 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Voce**: con la chiave Gemini Jarvis parla con una voce naturale: dal tasto *Voce* scegli tra 6 timbri e attivi l'effetto olografico (default con la variabile `VOCE_GEMINI`,
   per esempio `Algieba` o `Charon`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
 
+## Collegamenti (tasto *Collegamenti*, tutti gratuiti)
+
+| Collegamento | Cosa fa | Cosa serve su Cloudflare |
+|---|---|---|
+| **Telegram** | Parli con Jarvis dal telefono, anche a vocali; ricevi gli avvisi delle domande (rispondi al messaggio), delle proposte di assunzione (tasti Approva/Rifiuta) e le relazioni in PDF | `TELEGRAM_BOT_TOKEN` (da @BotFather), poi «Collega Telegram» nella pagina |
+| **Ricerca su internet** | Jarvis e gli agenti cercano notizie, prezzi, orari e citano le fonti | funziona con `GEMINI_API_KEY`; consigliata anche `TAVILY_API_KEY` (app.tavily.com) |
+| **Gmail e Calendar** | Riassume la posta, legge gli impegni, aggiunge eventi chiedendo conferma | lo script `public/google/Codice.gs` sul tuo account Google, poi `GOOGLE_SCRIPT_URL` e `GOOGLE_SCRIPT_TOKEN` |
+| **Casa (Shelly)** | «Accendi la luce del salotto», «chiudi le tapparelle» | `SHELLY_KEY` e `SHELLY_SERVER` (app Shelly → Impostazioni utente), poi elenchi i dispositivi nella pagina |
+
+Le istruzioni passo passo sono nella pagina Collegamenti. Philips Hue arriverà con un prossimo aggiornamento;
+SmartThings e Meross per ora non si possono collegare in modo stabile.
+
 ## L'Azienda
 
 La torre, dall'alto in basso:
@@ -115,6 +127,8 @@ sostituire i file indicati.
 | `public/index.html` | la pagina: nucleo animato, chat, voce, Azienda, appunti |
 | `src/worker.js` | il cervello: password, motori AI, chat e il Regista che porta avanti gli incarichi |
 | `src/pdf.js` | crea la relazione in PDF |
+| `src/collegamenti.js` | ricerca web, Google, Shelly, Telegram |
+| `public/google/Codice.gs` | lo script da incollare su script.google.com |
 | `src/azienda.js` | l'organigramma di partenza: team, agenti e le loro istruzioni |
 | `wrangler.jsonc` | la configurazione per Cloudflare |
 

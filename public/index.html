@@ -38,7 +38,14 @@ button.rosso{color:var(--err);border-color:rgba(255,90,90,.6)}
 header{grid-column:1/4;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 h1{font:800 clamp(20px,3vw,32px) Orbitron,sans-serif;letter-spacing:.45em;margin:0;color:var(--c1);text-shadow:0 0 18px rgba(46,168,255,.6)}
 #greet{margin:2px 0 0;font-size:15px;opacity:.8;letter-spacing:.08em}
-nav{display:flex;gap:8px}
+nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.fonti{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:13px}.fonti a{color:var(--c1);overflow-wrap:anywhere}
+.passi{margin:6px 0 10px;padding-left:20px;line-height:1.5}.passi li{margin:3px 0}
+.stato-col{display:inline-block;font:600 10px Orbitron,sans-serif;letter-spacing:.12em;padding:3px 8px;border-radius:10px;border:1px solid currentColor;margin-left:8px;vertical-align:middle}
+#coll .panel h2{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.disp{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) 70px minmax(0,1fr) 44px;gap:6px;align-items:center;margin-bottom:6px}
+.disp .campo{padding:8px;font-size:16px}
+@media (max-width:600px){.disp{grid-template-columns:1fr 1fr}.disp>*:nth-child(5){grid-column:2}}
 .panel{background:var(--panel);border:1px solid var(--dim);border-radius:3px 14px 3px 14px;padding:12px 14px;backdrop-filter:blur(6px);position:relative;overflow:hidden}
 .panel::before{content:"";position:absolute;left:0;top:0;width:34px;height:2px;background:var(--c1);box-shadow:0 0 8px var(--c1)}
 .panel h2{margin:0 0 8px;font:600 11px Orbitron,sans-serif;letter-spacing:.2em;color:var(--c2)}
@@ -184,7 +191,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriCollegamenti">Collegamenti</button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <aside id="sx">
     <section class="panel"><div id="clock">--:--</div><div id="date"></div></section>
@@ -261,6 +268,39 @@ textarea.campo{min-height:90px;resize:vertical}
       <button type="button" class="pieno" id="provaVoce">Ascolta</button>
       <p class="vuoto">La voce naturale usa la chiave Gemini; senza, Jarvis parla con la voce del browser.</p>
     </section>
+  </div>
+</div>
+
+<div class="velo" id="coll" role="dialog" aria-modal="true" aria-labelledby="coT">
+  <div class="scheda" style="max-width:880px">
+    <div class="testa"><div><h2 id="coT">COLLEGAMENTI</h2><p>Tutto gratuito. Le chiavi vanno solo su Cloudflare: Worker j-a-r-v-i-s → Settings → Variables and Secrets → Add → Secret.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div style="display:grid;gap:14px">
+      <section class="panel"><h2>Telegram <span class="stato-col" id="stTelegram"></span></h2>
+        <p>Parli con Jarvis dal telefono, anche con i vocali. Ricevi gli avvisi quando un agente ha una domanda (rispondi direttamente al messaggio), quando Jarvis propone un'assunzione (tasti Approva/Rifiuta) e quando una relazione è pronta (con il PDF).</p>
+        <ol class="passi"><li>In Telegram apra <b>@BotFather</b>, scriva <b>/newbot</b> e scelga un nome: le dà un <b>token</b>.</li>
+          <li>Su Cloudflare aggiunga il Secret <b>TELEGRAM_BOT_TOKEN</b> con quel token.</li><li>Torni qui e prema <b>Collega Telegram</b>.</li></ol>
+        <div class="fila"><button type="button" class="pieno" id="tgAttiva">Collega Telegram</button><button type="button" class="rosso" id="tgScollega" hidden>Scollega</button></div>
+        <p id="tgInfo" class="avviso"></p></section>
+      <section class="panel"><h2>Ricerca su internet <span class="stato-col" id="stRicerca"></span></h2>
+        <p>Jarvis e gli agenti cercano notizie, prezzi, orari e disponibilità aggiornati, e citano le fonti. Funziona con la chiave Gemini; per sicurezza aggiunga anche la chiave gratuita di Tavily, che entra in gioco se Google rifiuta.</p>
+        <ol class="passi"><li>Si registri su <a href="https://app.tavily.com" target="_blank" rel="noopener">app.tavily.com</a> e copi la chiave (inizia con tvly-).</li><li>Su Cloudflare aggiunga il Secret <b>TAVILY_API_KEY</b>.</li></ol>
+        <div class="fila"><button type="button" id="provaRicerca">Prova la ricerca</button></div><p id="riInfo" class="avviso"></p></section>
+      <section class="panel"><h2>Gmail e Google Calendar <span class="stato-col" id="stGoogle"></span></h2>
+        <p>Jarvis riassume la posta importante, le dice gli impegni e aggiunge eventi (chiedendo sempre conferma). Usa un piccolo script gratuito sul suo account Google: non invia email e non cancella niente.</p>
+        <ol class="passi"><li>Prema <b>Copia lo script</b>, apra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a>, cancelli tutto e incolli.</li>
+          <li>Nella riga <b>PAROLA_SEGRETA</b> scriva una parola lunga a caso. Salvi.</li>
+          <li><b>Esegui il deployment → Nuovo deployment →</b> tipo <b>Applicazione web</b>, «Esegui come: Io», «Chi ha accesso: Chiunque». Autorizzi e copi l'URL che finisce con <b>/exec</b>.</li>
+          <li>Su Cloudflare aggiunga i Secret <b>GOOGLE_SCRIPT_URL</b> (l'URL) e <b>GOOGLE_SCRIPT_TOKEN</b> (la parola segreta).</li></ol>
+        <div class="fila"><button type="button" class="pieno" id="copiaScript">Copia lo script</button><button type="button" id="provaGoogle">Prova il collegamento</button></div><p id="goInfo" class="avviso"></p></section>
+      <section class="panel"><h2>Casa: Shelly <span class="stato-col" id="stShelly"></span></h2>
+        <p>Dica «Jarvis, accendi la luce del salotto» o «chiudi le tapparelle». Funziona con i dispositivi Shelly collegati al cloud Shelly.</p>
+        <ol class="passi"><li>Nell'app Shelly: <b>Impostazioni utente → Chiave di autorizzazione cloud</b>. Copi la chiave e l'indirizzo del server (tipo shelly-12-eu.shelly.cloud).</li>
+          <li>Su Cloudflare aggiunga i Secret <b>SHELLY_KEY</b> e <b>SHELLY_SERVER</b>.</li>
+          <li>Qui sotto elenchi i dispositivi: nome con cui li chiama, ID (app Shelly → dispositivo → Impostazioni → Informazioni dispositivo), canale (0 se ne ha uno solo) e tipo.</li></ol>
+        <div id="dispositivi"></div>
+        <div class="fila"><button type="button" id="dispAggiungi">+ Dispositivo</button><button type="button" class="pieno" id="dispSalva">Salva dispositivi</button></div><p id="caInfo" class="avviso"></p>
+        <p class="vuoto" style="margin-top:10px">Philips Hue arriva nel prossimo aggiornamento. SmartThings (le chiavi durano solo 24 ore) e Meross (accesso ufficiale ancora limitato) per ora non si possono collegare in modo stabile.</p></section>
+    </div>
   </div>
 </div>
 
@@ -494,16 +534,18 @@ addEventListener('pointerdown', function sblocca(){ removeEventListener('pointer
   try { if ('speechSynthesis' in window){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch(_) {} });
 
 // ===== Chat della plancia =====
-function messaggio(chi, nome, testo, colore){ const box = $('storico'), d = document.createElement('div'); d.className = 'msg'+(chi==='io'?' io':'');
+function messaggio(chi, nome, testo, colore, fonti){ const box = $('storico'), d = document.createElement('div'); d.className = 'msg'+(chi==='io'?' io':'');
   if (chi !== 'io'){ const b = document.createElement('b'); b.textContent = nome; if (colore) b.style.color = colore; d.append(b); }
-  d.append(document.createTextNode(testo)); box.append(d); while (box.children.length > 60) box.firstChild.remove(); box.scrollTop = box.scrollHeight; }
+  d.append(document.createTextNode(testo));
+  if (fonti && fonti.length){ const f = document.createElement('div'); f.className = 'fonti';
+    fonti.filter(x => /^https:\/\//.test(x.url)).slice(0, 5).forEach(x => { const a = document.createElement('a'); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '↗ ' + x.titolo; f.append(a); }); d.append(f); } box.append(d); while (box.children.length > 60) box.firstChild.remove(); box.scrollTop = box.scrollHeight; }
 async function invia(testo){
   testo = testo.trim(); if (!testo) return;
   messaggio('io', '', testo); imposta('elabora');
   try {
     const d = await api('chat', {messaggio: testo, agente: attivo ? attivo.id : null});
     const chi = d.agente ? AZ.agenti.find(a => a.id === d.agente.id) : null;
-    messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null);
+    messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null, d.fonti);
     if (d.motore) $('motore').textContent = 'Motore: '+d.motore;
     parla(d.risposta);
     if (d.progetto){ visto = 0; await caricaProgetto(d.progetto); apriAzienda(); osserva(); }
@@ -916,6 +958,42 @@ async function apriArchivio(){
 }
 function alertino(el, t){ const p = document.createElement('p'); p.className = 'avviso'; p.textContent = t; el.append(p); }
 $('apriArchivio').onclick = apriArchivio;
+
+// ===== Collegamenti =====
+let DISP = [];
+const etichetta = (el, ok, si, no) => { el.textContent = ok ? si : no; el.style.color = ok ? 'var(--ok)' : 'var(--warn)'; };
+async function apriCollegamenti(){
+  apri('coll'); let c;
+  try { c = await api('collegamenti'); } catch(e){ $('tgInfo').textContent = e.message; return; }
+  etichetta($('stTelegram'), c.telegramCollegato, 'COLLEGATO', c.telegram ? 'DA COLLEGARE' : 'MANCA IL TOKEN');
+  $('tgScollega').hidden = !c.telegramCollegato; $('tgAttiva').textContent = c.telegramCollegato ? 'Ricollega' : 'Collega Telegram';
+  etichetta($('stRicerca'), c.ricerca, c.tavily ? 'ATTIVA · GOOGLE + TAVILY' : 'ATTIVA · GOOGLE', 'MANCA UNA CHIAVE');
+  etichetta($('stGoogle'), c.google, 'CONFIGURATO', 'DA CONFIGURARE');
+  etichetta($('stShelly'), c.shelly, 'CONFIGURATO', 'DA CONFIGURARE');
+  DISP = (c.dispositivi || []).map(d => ({...d})); disegnaDispositivi();
+}
+function disegnaDispositivi(){
+  const box = $('dispositivi'); box.replaceChildren();
+  DISP.forEach((d, i) => { const r = document.createElement('div'); r.className = 'disp';
+    r.innerHTML = '<input class="campo" placeholder="Nome, es. luce salotto" maxlength="40" aria-label="Nome"><input class="campo" placeholder="ID dispositivo" maxlength="40" aria-label="ID"><input class="campo" type="number" min="0" max="3" aria-label="Canale"><select class="campo" aria-label="Tipo"><option value="presa">presa / relè</option><option value="luce">luce (relè)</option><option value="luce rgbw">luce RGBW / lampadina</option><option value="tapparella">tapparella</option></select><button type="button" class="rosso" aria-label="Togli">×</button>';
+    const [n, id, ca, ti, x] = r.children; n.value = d.nome || ''; id.value = d.id || ''; ca.value = d.canale || 0; ti.value = d.tipo || 'presa';
+    n.oninput = () => d.nome = n.value; id.oninput = () => d.id = id.value; ca.oninput = () => d.canale = ca.value; ti.onchange = () => d.tipo = ti.value;
+    x.onclick = () => { DISP.splice(i, 1); disegnaDispositivi(); }; box.append(r); });
+  if (!DISP.length) box.innerHTML = '<p class="vuoto">Nessun dispositivo ancora.</p>';
+}
+$('dispAggiungi').onclick = () => { DISP.push({nome: '', id: '', canale: 0, tipo: 'presa'}); disegnaDispositivi(); };
+$('dispSalva').onclick = async () => { try { DISP = (await api('casa', {dispositivi: DISP})).dispositivi; disegnaDispositivi(); $('caInfo').textContent = 'Salvati ' + DISP.length + ' dispositivi.'; } catch(e){ $('caInfo').textContent = e.message; } };
+$('tgAttiva').onclick = async () => { $('tgInfo').textContent = 'Collego…';
+  try { const d = await api('telegram/attiva', {}); const p = $('tgInfo'); p.replaceChildren();
+    p.append('Ultimo passo: apra il suo bot @' + d.bot + ' e premi Avvia, oppure gli scriva /start ' + d.codice + '. ');
+    const a = document.createElement('a'); a.href = d.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Apri Telegram'; a.style.color = 'var(--c1)'; p.append(a); }
+  catch(e){ $('tgInfo').textContent = e.message; } };
+$('tgScollega').onclick = () => conferma($('tgScollega'), async () => { await api('telegram/scollega', {}); apriCollegamenti(); });
+$('copiaScript').onclick = async () => { try { const t = await (await fetch('/google/Codice.gs')).text(); await navigator.clipboard.writeText(t); $('goInfo').textContent = 'Script copiato: ora lo incolli su script.google.com.'; }
+  catch(_) { $('goInfo').textContent = 'Non riesco a copiare da qui: apra ' + location.origin + '/google/Codice.gs, selezioni tutto e copi.'; } };
+$('provaGoogle').onclick = async () => { $('goInfo').textContent = 'Provo…'; try { const r = await api('collegamenti/prova', {cosa: 'google'}); $('goInfo').textContent = r.ok ? 'Collegato all\'account ' + (r.account || 'Google') + '.' : (r.errore || 'Non risponde.'); } catch(e){ $('goInfo').textContent = e.message; } };
+$('provaRicerca').onclick = async () => { $('riInfo').textContent = 'Cerco…'; try { const r = await api('collegamenti/prova', {cosa: 'ricerca'}); $('riInfo').textContent = r.ok ? 'Funziona con ' + r.motore + ' (' + r.fonti + ' fonti).' : r.errore; } catch(e){ $('riInfo').textContent = e.message; } };
+$('apriCollegamenti').onclick = apriCollegamenti;
 
 // ===== Memoria =====
 const NOMI_CAT = {'persona':'Chi è','famiglia e relazioni':'Famiglia e relazioni','lavoro':'Lavoro','salute e benessere':'Salute e benessere','gusti':'Gusti','viaggi':'Viaggi','obiettivi':'Obiettivi','altro':'Altro'};
