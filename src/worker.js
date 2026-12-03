@@ -26,7 +26,7 @@ const RICERCA = /\b(cerca|ricerca|notizi[ae]|ultime|news|aggiornament|su interne
 const POSTA = /\b(e-?mail|mail|posta|inbox|messaggi di posta)\b/i;
 const AGENDA = /\b(calendario|agenda|impegn[io]|appuntament[io]|cosa ho (?:oggi|domani|in programma|da fare)|riunion[ie] di (?:oggi|domani)|eventi)\b/i;
 const NUOVO_EVENTO = /\b(aggiungi|crea|segna|metti|fissa|inserisci|programma)\b.{0,60}\b(calendario|agenda|appuntamento|evento|riunione|promemoria)\b/i;
-const CASA = /\b(accendi|spegni|accend|speng|apri|chiudi|alza|abbassa|ferma)\b.{0,40}\b(luc[ei]|lampad|presa|prese|tapparell|serrand|ventilator|stufa|caldaia|boiler|termostat|lavatrice|tv|televisore)|\b(stato|com'è|come sono)\b.{0,20}\b(dispositivi|casa|luci|prese)\b/i;
+const CASA = /\b(accendi|spegni|accend|speng|apri|chiudi|alza|abbassa|ferma|imposta|metti|porta|attiva|disattiva|avvia)\w*\b.{0,50}\b(luc[ei]|lampad|presa|prese|tapparell|serrand|ventilator|stufa|caldaia|boiler|termostat|lavatrice|tv|televisor|televisione|clima|climatizzator|condizionator|aria|albero|natale|gradi|riscaldamento|scena|musica|homepod)|\b(stato|com'è|come sono)\b.{0,20}\b(dispositivi|casa|luci|prese)\b/i;
 const MODIFICA = /\b(modifica|cambia|migliora|aggiorna|correggi|potenzia)\b/i;
 const FINE_PAROLA = "(?![\\wàèéìòù])";
 const SI = new RegExp("^\\s*(?:jarvis[,\\s]+)?(s[iì]|approvo|autorizzo|procedi|confermo|conferma|va bene|ok|d'accordo|certo)" + FINE_PAROLA, "i"), NO = new RegExp("^\\s*(?:jarvis[,\\s]+)?(no|rifiuto|non autorizzo|non approvo|annulla|lascia perdere)" + FINE_PAROLA, "i");
@@ -681,6 +681,12 @@ export class Regista {
     if (via === "/telegram" && request.method === "GET") return json((await db.get("telegram")) || {});
     if (via === "/tgmappa" && request.method === "GET") return json(((await db.get("tgmappa")) || {})[url.searchParams.get("m")] || {});
     if (via === "/casa" && request.method === "GET") return json((await db.get("casa")) || { dispositivi: [] });
+    if (via === "/scorciatoie" && request.method === "GET") return json((await db.get("scorciatoie")) || { comandi: [] });
+    if (via === "/scorciatoie") {
+      const comandi = (Array.isArray(corpo.comandi) ? corpo.comandi : []).slice(0, 60)
+        .map(c => ({ frase: pulisci(c?.frase, 120).trim(), comando: pulisci(c?.comando, 80).trim() })).filter(c => c.frase && c.comando);
+      await db.put("scorciatoie", { comandi }); return json({ comandi });
+    }
     if (via === "/azione" && request.method === "GET") { const a = await db.get("azione"); return json(a && Date.now() - a.quando < 15 * 60000 ? a : {}); }
     if (via === "/telegram") { const c = { ...((await db.get("telegram")) || {}), ...corpo }; delete c.id; if (corpo.scollega) { await this.state.storage.delete("telegram"); return json({}); } await db.put("telegram", c); return json(c); }
     if (via === "/azione") { if (corpo.azione) await db.put("azione", { ...corpo.azione, quando: Date.now() }); else await this.state.storage.delete("azione"); return json({ ok: true }); }
@@ -911,6 +917,17 @@ async function chat(env, corpo, ctx) {
 
   const col = statoCollegamenti(env);
   let datiEsterni = "", fonti = [];
+  if (!agente && CASA.test(testo)) {               // casa con i Comandi Rapidi di Apple: Jarvis sceglie il comando, l'iPhone/iPad lo esegue
+    const sc = await (await alRegista(env, "/scorciatoie")).json();
+    if (sc.comandi?.length) {
+      const r = await pensaJson(env, "Sei il modulo casa di Jarvis. Scegli il comando rapido che realizza la richiesta del titolare. Rispondi solo con JSON.",
+        `COMANDI DISPONIBILI:\n${sc.comandi.map((c, i) => `${i}: «${c.frase}» → comando «${c.comando}»`).join("\n")}\n\nRICHIESTA: ${testo}\n\n` +
+        'JSON: {"comando":numero oppure null} — null se nessun comando corrisponde davvero.');
+      const c = sc.comandi[r?.dati?.comando];
+      if (c) return rispondi(`Subito, ${env.TITOLO || "signore"}: avvio «${c.comando}».`, "casa", { scorciatoia: c.comando });
+      if (!col.shelly) return rispondi("Non ho un comando per questo. Può aggiungerlo in Collegamenti, nella sezione Casa.", "casa");
+    }
+  }
   if (!agente && col.shelly && CASA.test(testo)) {
     const casa = await (await alRegista(env, "/casa")).json();
     if (casa.dispositivi.length) {
@@ -1056,7 +1073,8 @@ async function daTelegram(env, update, ctx) {
       return;
     }
   }
-  const d = await (await chat(env, { messaggio: testo }, ctx)).json();
+  const d = await (await chat(env, { messaggio: testo, daTelegram: true }, ctx)).json();
+  if (d.scorciatoia) d.risposta = `I comandi della casa partono dall'iPhone o dall'iPad: apra Jarvis e dica di nuovo «${testo}», oppure usi il comando rapido «${d.scorciatoia}».`;
   const fonti = (d.fonti || []).slice(0, 4).map(f => `• ${f.titolo}: ${f.url}`).join("\n");
   await invia((m.voice ? `🎙️ «${testo}»\n\n` : "") + (d.risposta || d.errore || "…") + (fonti ? "\n\nFonti:\n" + fonti : ""), { disable_web_page_preview: true });
 }
@@ -1137,6 +1155,7 @@ export default {
         return json({ errore: "Prova sconosciuta." }, 400);
       }
       if (via === "/api/casa" && request.method === "POST") return alRegista(env, "/casa", corpo);
+      if (via === "/api/scorciatoie") return alRegista(env, "/scorciatoie", request.method === "POST" ? corpo : null);
       if (via === "/api/telegram/attiva" && request.method === "POST") {
         if (!env.TELEGRAM_BOT_TOKEN) return json({ errore: "Manca il segreto TELEGRAM_BOT_TOKEN su Cloudflare." }, 400);
         const me = await tg(env, "getMe", {});

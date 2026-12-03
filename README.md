@@ -31,10 +31,11 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 | **Telegram** | Parli con Jarvis dal telefono, anche a vocali; ricevi gli avvisi delle domande (rispondi al messaggio), delle proposte di assunzione (tasti Approva/Rifiuta) e le relazioni in PDF | `TELEGRAM_BOT_TOKEN` (da @BotFather), poi «Collega Telegram» nella pagina |
 | **Ricerca su internet** | Jarvis e gli agenti cercano notizie, prezzi, orari e citano le fonti | funziona con `GEMINI_API_KEY`; consigliata anche `TAVILY_API_KEY` (app.tavily.com) |
 | **Gmail e Calendar** | Riassume la posta, legge gli impegni, aggiunge eventi chiedendo conferma | lo script `public/google/Codice.gs` sul tuo account Google, poi `GOOGLE_SCRIPT_URL` e `GOOGLE_SCRIPT_TOKEN` |
-| **Casa (Shelly)** | «Accendi la luce del salotto», «chiudi le tapparelle» | `SHELLY_KEY` e `SHELLY_SERVER` (app Shelly → Impostazioni utente), poi elenchi i dispositivi nella pagina |
+| **Casa (Comandi Rapidi di Apple)** | «Accendi l'albero di Natale», «accendi il clima»: Jarvis sceglie il comando rapido e l'iPhone/iPad lo esegue (TV LG, SmartThings, Meross, app Casa) | niente: si abbinano frasi e comandi rapidi nella pagina Collegamenti |
+| **Casa (Shelly)** | per chi ha dispositivi Shelly | `SHELLY_KEY` e `SHELLY_SERVER` |
 
-Le istruzioni passo passo sono nella pagina Collegamenti. Philips Hue arriverà con un prossimo aggiornamento;
-SmartThings e Meross per ora non si possono collegare in modo stabile.
+Le istruzioni passo passo sono nella pagina Collegamenti. SmartThings richiede ora un piano sviluppatore a pagamento e Meross
+non ha un accesso ufficiale aperto: per questo la casa passa dai Comandi Rapidi di Apple.
 
 ## L'Azienda
 

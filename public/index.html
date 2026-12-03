@@ -46,6 +46,9 @@ nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .disp{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) 70px minmax(0,1fr) 44px;gap:6px;align-items:center;margin-bottom:6px}
 .disp .campo{padding:8px;font-size:16px}
 @media (max-width:600px){.disp{grid-template-columns:1fr 1fr}.disp>*:nth-child(5){grid-column:2}}
+.sc{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto 44px;gap:6px;align-items:center;margin-bottom:6px}.sc .campo{padding:8px;font-size:16px}
+@media (max-width:600px){.sc{grid-template-columns:1fr 1fr}.sc>*:nth-child(-n+2){grid-column:1/-1}}
+.esegui{margin-top:8px;min-height:40px;font-size:11px}
 .panel{background:var(--panel);border:1px solid var(--dim);border-radius:3px 14px 3px 14px;padding:12px 14px;backdrop-filter:blur(6px);position:relative;overflow:hidden}
 .panel::before{content:"";position:absolute;left:0;top:0;width:34px;height:2px;background:var(--c1);box-shadow:0 0 8px var(--c1)}
 .panel h2{margin:0 0 8px;font:600 11px Orbitron,sans-serif;letter-spacing:.2em;color:var(--c2)}
@@ -292,14 +295,15 @@ textarea.campo{min-height:90px;resize:vertical}
           <li><b>Esegui il deployment → Nuovo deployment →</b> tipo <b>Applicazione web</b>, «Esegui come: Io», «Chi ha accesso: Chiunque». Autorizzi e copi l'URL che finisce con <b>/exec</b>.</li>
           <li>Su Cloudflare aggiunga i Secret <b>GOOGLE_SCRIPT_URL</b> (l'URL) e <b>GOOGLE_SCRIPT_TOKEN</b> (la parola segreta).</li></ol>
         <div class="fila"><button type="button" class="pieno" id="copiaScript">Copia lo script</button><button type="button" id="provaGoogle">Prova il collegamento</button></div><p id="goInfo" class="avviso"></p></section>
-      <section class="panel"><h2>Casa: Shelly <span class="stato-col" id="stShelly"></span></h2>
-        <p>Dica «Jarvis, accendi la luce del salotto» o «chiudi le tapparelle». Funziona con i dispositivi Shelly collegati al cloud Shelly.</p>
-        <ol class="passi"><li>Nell'app Shelly: <b>Impostazioni utente → Chiave di autorizzazione cloud</b>. Copi la chiave e l'indirizzo del server (tipo shelly-12-eu.shelly.cloud).</li>
-          <li>Su Cloudflare aggiunga i Secret <b>SHELLY_KEY</b> e <b>SHELLY_SERVER</b>.</li>
-          <li>Qui sotto elenchi i dispositivi: nome con cui li chiama, ID (app Shelly → dispositivo → Impostazioni → Informazioni dispositivo), canale (0 se ne ha uno solo) e tipo.</li></ol>
-        <div id="dispositivi"></div>
-        <div class="fila"><button type="button" id="dispAggiungi">+ Dispositivo</button><button type="button" class="pieno" id="dispSalva">Salva dispositivi</button></div><p id="caInfo" class="avviso"></p>
-        <p class="vuoto" style="margin-top:10px">Philips Hue arriva nel prossimo aggiornamento. SmartThings (le chiavi durano solo 24 ore) e Meross (accesso ufficiale ancora limitato) per ora non si possono collegare in modo stabile.</p></section>
+      <section class="panel"><h2>Casa: Comandi Rapidi di Apple <span class="stato-col" id="stCasa"></span></h2>
+        <p>Dica «Jarvis, accendi l'albero di Natale» o «accendi il clima in salotto»: Jarvis sceglie il comando rapido giusto e l'iPhone o l'iPad lo esegue. Funziona con tutto ciò che i Comandi Rapidi sanno comandare: app Casa (TV LG, prese compatibili), SmartThings, Meross.</p>
+        <ol class="passi"><li>Sull'iPhone o sull'iPad apra <b>Comandi Rapidi</b> → <b>+</b> → <b>Aggiungi azione</b>.</li>
+          <li>Per TV LG e presa Meross, se sono nell'app Casa: cerchi <b>Controlla la casa</b> e scelga dispositivo e azione. Per i condizionatori Samsung: cerchi <b>SmartThings</b> tra le app; se non compare, crei una <b>scena</b> nell'app SmartThings e la aggiunga a Siri.</li>
+          <li>Dia al comando un nome semplice, per esempio <b>Accendi albero</b>.</li>
+          <li>Qui sotto abbini la frase che dirà a Jarvis al nome del comando, scritto identico, poi <b>Salva</b> e <b>Prova</b>.</li></ol>
+        <div id="scorciatoie"></div>
+        <div class="fila"><button type="button" id="scAggiungi">+ Comando</button><button type="button" class="pieno" id="scSalva">Salva comandi</button></div><p id="scInfo" class="avviso"></p>
+        <p class="vuoto" style="margin-top:10px">I comandi partono solo quando usa Jarvis da iPhone, iPad o Mac: da Telegram Jarvis le ricorda di aprire la pagina. Google Home e HomePod non hanno un accesso aperto; SmartThings e Meross non hanno più un accesso gratuito diretto.</p></section>
     </div>
   </div>
 </div>
@@ -547,6 +551,7 @@ async function invia(testo){
     const chi = d.agente ? AZ.agenti.find(a => a.id === d.agente.id) : null;
     messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null, d.fonti);
     if (d.motore) $('motore').textContent = 'Motore: '+d.motore;
+    if (d.scorciatoia){ pulsanteComando(d.scorciatoia); if (appleConComandi()) setTimeout(() => eseguiComando(d.scorciatoia), 900); }
     parla(d.risposta);
     if (d.progetto){ visto = 0; await caricaProgetto(d.progetto); apriAzienda(); osserva(); }
     if (d.proposta){ proposteAnnunciate.add(d.proposta); await caricaProposte(); }
@@ -599,6 +604,7 @@ async function caricaStoria(con){
     const a = AZ.agenti.find(x => x.id === con), nome = a ? a.nome.toUpperCase() : 'JARVIS', col = a ? coloreTeam(a.team) : null;
     m.slice(-30).forEach(x => messaggio(x.role === 'user' ? 'io' : 'x', nome, x.content, col));
   } catch(_) {}
+  mostraEsitoComando();
 }
 function collega(a){ attivo = a; caricaStoria(a.id).then(() => messaggio('x','JARVIS','Le passo '+a.nome+', '+a.ruolo+'.')); const l = $('linea'); l.style.display = 'block'; l.style.color = coloreTeam(a.team); l.textContent = 'IN LINEA: '+a.nome.toUpperCase()+' · '+a.ruolo.toUpperCase();
   const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Torna a Jarvis'; b.onclick = scollega; l.append(b);
@@ -960,7 +966,6 @@ function alertino(el, t){ const p = document.createElement('p'); p.className = '
 $('apriArchivio').onclick = apriArchivio;
 
 // ===== Collegamenti =====
-let DISP = [];
 const etichetta = (el, ok, si, no) => { el.textContent = ok ? si : no; el.style.color = ok ? 'var(--ok)' : 'var(--warn)'; };
 async function apriCollegamenti(){
   apri('coll'); let c;
@@ -969,20 +974,8 @@ async function apriCollegamenti(){
   $('tgScollega').hidden = !c.telegramCollegato; $('tgAttiva').textContent = c.telegramCollegato ? 'Ricollega' : 'Collega Telegram';
   etichetta($('stRicerca'), c.ricerca, c.tavily ? 'ATTIVA · GOOGLE + TAVILY' : 'ATTIVA · GOOGLE', 'MANCA UNA CHIAVE');
   etichetta($('stGoogle'), c.google, 'CONFIGURATO', 'DA CONFIGURARE');
-  etichetta($('stShelly'), c.shelly, 'CONFIGURATO', 'DA CONFIGURARE');
-  DISP = (c.dispositivi || []).map(d => ({...d})); disegnaDispositivi();
+  caricaScorciatoie();
 }
-function disegnaDispositivi(){
-  const box = $('dispositivi'); box.replaceChildren();
-  DISP.forEach((d, i) => { const r = document.createElement('div'); r.className = 'disp';
-    r.innerHTML = '<input class="campo" placeholder="Nome, es. luce salotto" maxlength="40" aria-label="Nome"><input class="campo" placeholder="ID dispositivo" maxlength="40" aria-label="ID"><input class="campo" type="number" min="0" max="3" aria-label="Canale"><select class="campo" aria-label="Tipo"><option value="presa">presa / relè</option><option value="luce">luce (relè)</option><option value="luce rgbw">luce RGBW / lampadina</option><option value="tapparella">tapparella</option></select><button type="button" class="rosso" aria-label="Togli">×</button>';
-    const [n, id, ca, ti, x] = r.children; n.value = d.nome || ''; id.value = d.id || ''; ca.value = d.canale || 0; ti.value = d.tipo || 'presa';
-    n.oninput = () => d.nome = n.value; id.oninput = () => d.id = id.value; ca.oninput = () => d.canale = ca.value; ti.onchange = () => d.tipo = ti.value;
-    x.onclick = () => { DISP.splice(i, 1); disegnaDispositivi(); }; box.append(r); });
-  if (!DISP.length) box.innerHTML = '<p class="vuoto">Nessun dispositivo ancora.</p>';
-}
-$('dispAggiungi').onclick = () => { DISP.push({nome: '', id: '', canale: 0, tipo: 'presa'}); disegnaDispositivi(); };
-$('dispSalva').onclick = async () => { try { DISP = (await api('casa', {dispositivi: DISP})).dispositivi; disegnaDispositivi(); $('caInfo').textContent = 'Salvati ' + DISP.length + ' dispositivi.'; } catch(e){ $('caInfo').textContent = e.message; } };
 $('tgAttiva').onclick = async () => { $('tgInfo').textContent = 'Collego…';
   try { const d = await api('telegram/attiva', {}); const p = $('tgInfo'); p.replaceChildren();
     p.append('Ultimo passo: apra il suo bot @' + d.bot + ' e premi Avvia, oppure gli scriva /start ' + d.codice + '. ');
@@ -994,6 +987,46 @@ $('copiaScript').onclick = async () => { try { const t = await (await fetch('/go
 $('provaGoogle').onclick = async () => { $('goInfo').textContent = 'Provo…'; try { const r = await api('collegamenti/prova', {cosa: 'google'}); $('goInfo').textContent = r.ok ? 'Collegato all\'account ' + (r.account || 'Google') + '.' : (r.errore || 'Non risponde.'); } catch(e){ $('goInfo').textContent = e.message; } };
 $('provaRicerca').onclick = async () => { $('riInfo').textContent = 'Cerco…'; try { const r = await api('collegamenti/prova', {cosa: 'ricerca'}); $('riInfo').textContent = r.ok ? 'Funziona con ' + r.motore + ' (' + r.fonti + ' fonti).' : r.errore; } catch(e){ $('riInfo').textContent = e.message; } };
 $('apriCollegamenti').onclick = apriCollegamenti;
+
+// ===== Casa con i Comandi Rapidi di Apple =====
+let SC = [];
+const SC_ESEMPI = [{frase: "accendi l'albero di Natale", comando: 'Accendi albero'}, {frase: "spegni l'albero di Natale", comando: 'Spegni albero'},
+  {frase: 'accendi il clima in salotto', comando: 'Clima salotto acceso'}, {frase: 'spegni la TV', comando: 'Spegni TV'}];
+const appleConComandi = () => /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent);
+function urlComando(nome){ const ritorno = location.origin + location.pathname;
+  return 'shortcuts://x-callback-url/run-shortcut?name=' + encodeURIComponent(nome) + '&x-success=' + encodeURIComponent(ritorno + '#comando-ok') +
+    '&x-error=' + encodeURIComponent(ritorno + '#comando-errore') + '&x-cancel=' + encodeURIComponent(ritorno + '#comando-annullato'); }
+function eseguiComando(nome){ try { sessionStorage.setItem('jarvis_comando', nome); } catch(_) {} location.href = urlComando(nome); }
+function pulsanteComando(nome){
+  const box = $('storico'), ultimo = box.lastElementChild; if (!ultimo) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'pieno esegui'; b.textContent = '▶ Esegui «' + nome + '»';
+  b.onclick = () => eseguiComando(nome); ultimo.append(b);
+  if (!appleConComandi()){ const p = document.createElement('div'); p.className = 'fonti'; p.textContent = 'I comandi della casa partono da iPhone, iPad o Mac.'; ultimo.append(p); }
+}
+let esitoComando = null;
+function ritornoComando(e){ const h = location.hash; if (!/^#comando-/.test(h)) return;
+  let nome = ''; try { nome = sessionStorage.getItem('jarvis_comando') || ''; sessionStorage.removeItem('jarvis_comando'); } catch(_) {}
+  history.replaceState(null, '', location.pathname + location.search);
+  esitoComando = h === '#comando-ok' ? 'Fatto' + (nome ? ': «' + nome + '» eseguito.' : '.') : h === '#comando-annullato' ? 'Comando annullato.'
+    : 'Il comando rapido' + (nome ? ' «' + nome + '»' : '') + ' non è riuscito: controlli che esista con questo nome esatto.';
+  if (e || $('storico').childElementCount) mostraEsitoComando(); }
+function mostraEsitoComando(){ if (!esitoComando) return; messaggio('x', 'JARVIS', esitoComando); esitoComando = null; }
+ritornoComando(); addEventListener('hashchange', ritornoComando);
+async function caricaScorciatoie(){ try { SC = (await api('scorciatoie')).comandi || []; } catch(_) { SC = []; } disegnaScorciatoie(); }
+function disegnaScorciatoie(){
+  const box = $('scorciatoie'); box.replaceChildren();
+  etichetta($('stCasa'), SC.length, SC.length + (SC.length === 1 ? ' COMANDO' : ' COMANDI'), 'DA CONFIGURARE');
+  const righe = SC.length ? SC : [];
+  righe.forEach((c, i) => { const r = document.createElement('div'); r.className = 'sc';
+    r.innerHTML = '<input class="campo" maxlength="120" placeholder="Cosa dice a Jarvis" aria-label="Frase"><input class="campo" maxlength="80" placeholder="Nome del comando rapido" aria-label="Comando rapido"><button type="button">Prova</button><button type="button" class="rosso" aria-label="Togli">×</button>';
+    const [f, n, prova, x] = r.children; f.value = c.frase; n.value = c.comando;
+    f.oninput = () => c.frase = f.value; n.oninput = () => c.comando = n.value;
+    prova.onclick = () => { if (c.comando.trim()) eseguiComando(c.comando.trim()); }; x.onclick = () => { SC.splice(i, 1); disegnaScorciatoie(); }; box.append(r); });
+  if (!SC.length){ const p = document.createElement('p'); p.className = 'vuoto'; p.textContent = 'Nessun comando ancora. '; const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Inserisci gli esempi';
+    b.onclick = () => { SC = SC_ESEMPI.map(x => ({...x})); disegnaScorciatoie(); }; p.append(b); box.append(p); }
+}
+$('scAggiungi').onclick = () => { SC.push({frase: '', comando: ''}); disegnaScorciatoie(); };
+$('scSalva').onclick = async () => { try { SC = (await api('scorciatoie', {comandi: SC})).comandi; disegnaScorciatoie(); $('scInfo').textContent = 'Salvati ' + SC.length + ' comandi.'; } catch(e){ $('scInfo').textContent = e.message; } };
 
 // ===== Memoria =====
 const NOMI_CAT = {'persona':'Chi è','famiglia e relazioni':'Famiglia e relazioni','lavoro':'Lavoro','salute e benessere':'Salute e benessere','gusti':'Gusti','viaggi':'Viaggi','obiettivi':'Obiettivi','altro':'Altro'};
