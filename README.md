@@ -22,7 +22,7 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Pagina Memoria**: vedi, correggi, aggiungi o cancelli tutto; puoi spegnere l'apprendimento automatico.
 - **Incarichi passati**: Jarvis e gli agenti consultano le relazioni archiviate per non rifare lo stesso lavoro.
 - **Voce**: con la chiave Gemini Jarvis parla con una voce naturale: dal tasto *Voce* scegli tra 6 timbri e attivi l'effetto olografico (default con la variabile `VOCE_GEMINI`,
-  per esempio `Charon` o `Alnilam`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
+  per esempio `Algieba` o `Charon`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
 
 ## L'Azienda
 
