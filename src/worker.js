@@ -7,6 +7,7 @@
 import { TEAM, AGENTI } from "./azienda.js";
 import { creaPDF } from "./pdf.js";
 import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, trascrivi } from "./collegamenti.js";
+import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
 import { AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -651,7 +652,26 @@ async function notifica(env, db, p) {
 }
 
 // kit di funzioni del cervello che l'agenda usa
-const kit = () => ({ pensa, pensaJson, google, cercaWeb, tg, oraItalia, pulisci, idNuovo, personalita, testoFatti, statoCollegamenti, organigramma });
+const kit = () => ({ pensa, pensaJson, google, cercaWeb, tg, oraItalia, pulisci, idNuovo, personalita, testoFatti, statoCollegamenti, organigramma, vitaPerBriefing });
+
+// Dati di vita (salute, finanze, diario) da dare a Jarvis o agli agenti, solo quando servono
+async function contestoVita(db, con, q) {
+  const parti = [], ruolo = con.toLowerCase();
+  const vuole = { salute: RE_VITA.salute.test(q) || /^life-(trainer|nutrizionista|capo|psicologa|lifecoach)/.test(ruolo),
+    finanze: /\b(soldi|spes[aeoi]|speso|budget|euro|finanz|risparm|bilancio|conto|stipendio|uscite|entrate)/i.test(q) || /finanz|contabil|commercial|budget/.test(ruolo),
+    diario: /\b(diario|umore|come sto|settimana|giornat|stress|ansia|triste|felice)/i.test(q) || /^life-(psicologa|lifecoach)/.test(ruolo) };
+  if (vuole.salute) { const t = testoSalute((await db.get("salute")) || { giorni: {} }, 7); if (t) parti.push(t); }
+  if (vuole.finanze) { const f = await db.get("finanze"); if (f) { const t = testoFinanze({ ...FINANZE_VUOTE(), ...f }); if (t) parti.push("Controllo finanziario — " + t); } }
+  if (vuole.diario) { const t = testoDiario((await db.get("diario")) || [], 7, false); if (t) parti.push(t); }
+  return parti.join("\n\n");
+}
+async function vitaPerBriefing(db, tipo) {
+  const parti = [], s = (await db.get("salute")) || { giorni: {} }, f = await db.get("finanze"), voci = (await db.get("diario")) || [];
+  if (tipo !== "sera") { const t = testoSalute(s, tipo === "settimana" ? 7 : 2); if (t) parti.push("SALUTE (" + (tipo === "settimana" ? "settimana" : "stanotte e ieri") + "):\n" + t); }
+  if (f) { const t = testoFinanze({ ...FINANZE_VUOTE(), ...f }); if (t && (tipo !== "sera")) parti.push("FINANZE DEL MESE: " + t.replace(/ Ultimi movimenti:.*$/, "")); }
+  if (tipo === "settimana") { const t = testoDiario(voci, 7); if (t) parti.push("DIARIO DELLA SETTIMANA:\n" + t); }
+  return parti;
+}
 const EMOJI = { mattina: "☀️", sera: "🌙", settimana: "📅" };
 
 // ================================================================================ RIUNIONE CON TE ===
@@ -726,8 +746,14 @@ export class Regista {
       if (h >= 8 && h <= 21) for (const s of a.sentinelle.filter(s => s.attiva && ora.ms - (s.ultimoControllo || 0) > 12 * 3600e3).slice(0, 2)) { s.ultimoControllo = ora.ms; out.sentinelle.push({ ...s }); }
       for (const r of a.ricorrenti) if (r.giorni.includes(ora.giorno) && r.ultimo !== ora.data && adessoMin >= min(r.ora) && adessoMin < min(r.ora) + 180) out.ricorrenti.push({ ...r });
       await db.put("agenda", a);
+      const d = { ...DIARIO_BASE(), ...((await db.get("diarioConf")) || {}) };
+      if (d.attivo && d.ultimo !== ora.data && adessoMin >= min(d.ora) && adessoMin < min(d.ora) + 120) { d.ultimo = ora.data; d.aperto = ora.ms + 3 * 3600e3; await db.put("diarioConf", d); out.diario = true; }
+      const f = (await db.get("finanze")) || null, mesePrima = adesso(ora.ms - 20 * 864e5).data.slice(0, 7);
+      if (f && ora.data.endsWith("-01") && adessoMin >= 9 * 60 && f.ultimoReport !== mesePrima) { f.ultimoReport = mesePrima; await db.put("finanze", f); out.report = reportMese(f, mesePrima); }
       return out;
     });
+    if (lavori.diario) await this.avvisa(`📓 Com'è andata oggi, ${env.TITOLO || "signore"}? Mi racconti in due righe, anche con un vocale: lo annoto nel suo diario. (Se non è serata, scriva «salta».)`, "diario");
+    if (lavori.report) await this.avvisa(lavori.report, "finanze");
     for (const p of lavori.promemoria) await this.avvisa(`⏰ Promemoria: ${p.testo}`, "promemoria");
     for (const tipo of lavori.briefing) {
       const testo = await briefing(env, db, tipo, k).catch(e => (console.log("briefing", e.message), null));
@@ -748,7 +774,7 @@ export class Regista {
       await this.inFilaMem(async () => { const a = (await db.get("agenda")) || AGENDA_VUOTA(), x = a.ricorrenti.find(y => y.id === r.id); if (x) { x.ultimo = ora.data; await db.put("agenda", a); } });
       await this.avvisa(`🏢 Incarico ricorrente avviato: ${r.richiesta.slice(0, 200)}`, "azienda");
     }
-    return json({ ok: true, ...Object.fromEntries(Object.entries(lavori).map(([k2, v]) => [k2, v.length])) });
+    return json({ ok: true, ...Object.fromEntries(Object.entries(lavori).map(([k2, v]) => [k2, Array.isArray(v) ? v.length : !!v])) });
   }
 
   async alarm() {
@@ -816,6 +842,44 @@ export class Regista {
       const scelti = docs.map(d => [punti(d), d]).sort((x, y) => y[0] - x[0]).slice(0, 2).filter(([p], i) => p > 0 || i === 0).map(([, d]) => d);
       return json({ documenti: docs.length ? scelti.map(d => ({ nome: d.nome, data: d.data, riassunto: d.riassunto, testo: d.testo.slice(0, 20000) })) : [] });
     }
+    // ---------------------------------------------------------------- finanze, salute, diario
+    if (via === "/finanze" && request.method === "GET") {
+      const f = { ...FINANZE_VUOTE(), ...((await db.get("finanze")) || {}) }, mese = /^\d{4}-\d{2}$/.test(url.searchParams.get("mese") || "") ? url.searchParams.get("mese") : adesso().data.slice(0, 7);
+      const mesi = [...new Set(f.movimenti.map(x => x.data.slice(0, 7)))].sort().reverse();
+      return json({ ...riepilogo(f, mese), budget: f.budget, categorie: { uscita: CATEGORIE_USCITA, entrata: CATEGORIE_ENTRATA }, mesi });
+    }
+    if (via === "/salute" && request.method === "GET") return json({ giorni: ((await db.get("salute")) || { giorni: {} }).giorni });
+    if (via === "/diario" && request.method === "GET") return json({ voci: ((await db.get("diario")) || []).slice(-60).reverse(), conf: { ...DIARIO_BASE(), ...((await db.get("diarioConf")) || {}) } });
+    if (via.startsWith("/finanze/") || via === "/salute" || via.startsWith("/diario/")) {
+      const avvisi = [];
+      const r = await this.inFilaMem(async () => {
+        if (via.startsWith("/finanze/")) {
+          const f = { ...FINANZE_VUOTE(), ...((await db.get("finanze")) || {}) };
+          let esito = {};
+          if (via === "/finanze/aggiungi") { const x = aggiungiMovimenti(f, (corpo.movimenti || []).slice(0, 20).map(m => ({ ...m, fonte: corpo.fonte || m.fonte })), idNuovo); avvisi.push(...x.avvisi); esito = { aggiunti: x.aggiunti }; }
+          else if (via === "/finanze/elimina") { const i = f.movimenti.findIndex(m => m.id === corpo.mid); esito = { eliminato: i >= 0 ? f.movimenti.splice(i, 1)[0] : null }; }
+          else if (via === "/finanze/annulla-ultimo") { const ultimo = f.movimenti.slice().sort((a, b) => a.creato - b.creato).pop(); if (ultimo) f.movimenti = f.movimenti.filter(m => m.id !== ultimo.id); esito = { eliminato: ultimo || null }; }
+          else if (via === "/finanze/budget") {
+            const cat = CATEGORIE_USCITA.find(c => c.toLowerCase() === String(corpo.categoria || "").toLowerCase()), n = Number(corpo.importo);
+            if (!cat) return { errore: "Categoria sconosciuta." };
+            if (n > 0 && n < 1e6) f.budget[cat] = Math.round(n * 100) / 100; else delete f.budget[cat];
+            esito = { budget: f.budget, categoria: cat };
+          } else return { errore: "Percorso sconosciuto." };
+          await db.put("finanze", f); return esito;
+        }
+        if (via === "/salute") { const s = (await db.get("salute")) || { giorni: {} }; const x = salvaSalute(s, corpo); if (!x.errore) await db.put("salute", s); return x; }
+        const conf = { ...DIARIO_BASE(), ...((await db.get("diarioConf")) || {}) }, voci = (await db.get("diario")) || [];
+        if (via === "/diario/scrivi") {
+          const x = await scriviDiario(this.env, voci, pulisci(corpo.testo, 4000), kit());
+          conf.aperto = 0; await db.put("diario", voci.slice(-1000)); await db.put("diarioConf", conf); return x;
+        }
+        if (via === "/diario/conf") { if (corpo.attivo !== undefined) conf.attivo = !!corpo.attivo; if (/^\d{1,2}:\d{2}$/.test(corpo.ora || "")) conf.ora = corpo.ora.padStart(5, "0"); if (corpo.chiudi) conf.aperto = 0; await db.put("diarioConf", conf); return { conf }; }
+        if (via === "/diario/elimina") { await db.put("diario", voci.filter(v => v.id !== corpo.vid)); return { ok: true }; }
+        return { errore: "Percorso sconosciuto." };
+      });
+      for (const a of avvisi) await this.avvisa(a, "finanze");
+      return json(r, r.errore ? 400 : 200);
+    }
     if (via.startsWith("/agenda/") || via.startsWith("/liste") || via.startsWith("/documenti")) {
       return this.inFilaMem(async () => {
         const a = await agenda();
@@ -856,7 +920,8 @@ export class Regista {
     if (via === "/contesto") {            // tutto ciò che serve alla chat in una sola lettura
       const m = await memoria(), indice = (await db.get("progetti")) || [];
       return json({ messaggi: (((await db.get("chat:" + con)) || {}).messaggi || []).slice(-MAX_STORIA), fatti: m.fatti,
-        passati: indice.filter(x => x.stato === "completato").slice(0, 8), attivo: indice.find(x => ATTIVI.includes(x.stato)) || null });
+        passati: indice.filter(x => x.stato === "completato").slice(0, 8), attivo: indice.find(x => ATTIVI.includes(x.stato)) || null,
+        vita: await contestoVita(db, con, url.searchParams.get("q") || "") });
     }
     if (["/chat/aggiungi", "/chat/cancella", "/memoria/fatto", "/memoria/elimina", "/memoria/impara", "/memoria/impostazioni", "/memoria/svuota"].includes(via)) {
       return this.inFilaMem(async () => {
@@ -1046,6 +1111,50 @@ async function chat(env, corpo, ctx) {
   }
   if (!agente) {
     const k = kit();
+    // ---- diario
+    const diarioConf = RE_VITA.diario.test(testo) ? null : await (await alRegista(env, "/diario")).json().then(d => d.conf).catch(() => null);
+    const finestraDiario = diarioConf?.aperto > Date.now() && !/[?]\s*$/.test(testo) && ![RE_VITA.movimento, RE_VITA.budget, RE_VITA.riepilogo, RA.promemoria, RA.sveglia, RA.briefing, RA.sentinella].some(re => re.test(testo)) && !(RA.lista.test(testo) && RA.listaAzione.test(testo));
+    if (finestraDiario && /^\s*(salta|non ora|stasera no|no grazie|dopo)\b/i.test(testo)) { await alRegista(env, "/diario/conf", { chiudi: true }); return rispondi("Nessun problema, ci sentiamo domani sera.", "diario"); }
+    if (RE_VITA.diario.test(testo) || finestraDiario) {
+      const voce = testo.replace(RE_VITA.diario, "").trim();
+      if (!voce) return rispondi("Mi dica pure: cosa scrivo nel diario?", "diario");
+      const r = await (await alRegista(env, "/diario/scrivi", { testo: voce })).json();
+      return rispondi(r.risposta || r.errore || "Annotato.", "diario");
+    }
+    if (RE_VITA.leggiDiario.test(testo)) {
+      const d = await (await alRegista(env, "/diario")).json();
+      if (!d.voci.length) return rispondi("Il diario è ancora vuoto: stasera le chiederò com'è andata la giornata.", "diario");
+      const r = await pensa(env, personalita(env, null), [{ role: "user", content: `${testo}\n\n${testoDiario(d.voci.slice().reverse(), 14, true)}\n\nRispondi usando solo il diario.` }]);
+      return rispondi(r?.testo || testoDiario(d.voci.slice().reverse(), 7), "diario");
+    }
+    // ---- controllo finanziario
+    if (RE_VITA.annullaUltimo.test(testo)) {
+      const r = await (await alRegista(env, "/finanze/annulla-ultimo", {})).json();
+      return rispondi(r.eliminato ? `Tolto l'ultimo movimento: ${conEuro(r.eliminato.importo)} ${r.eliminato.descrizione || r.eliminato.categoria} del ${r.eliminato.data}.` : "Non ci sono movimenti da togliere.", "finanze");
+    }
+    if (RE_VITA.budget.test(testo) && /\d/.test(testo)) {
+      const r = await pensaJson(env, "Sei il modulo di controllo finanziario di Jarvis. Rispondi solo con JSON.",
+        `RICHIESTA: ${testo}\nCATEGORIE: ${CATEGORIE_USCITA.join(", ")}\n\nJSON: {"budget":[{"categoria":"una delle categorie","importo":euro al mese, 0 per toglierlo}]}`);
+      const fatti = [];
+      for (const b of (r?.dati?.budget || []).slice(0, 8)) { const x = await (await alRegista(env, "/finanze/budget", b)).json(); if (!x.errore) fatti.push(`${x.categoria} ${Number(b.importo) > 0 ? conEuro(Number(b.importo)) + " al mese" : "tolto"}`); }
+      return rispondi(fatti.length ? `Budget impostato: ${fatti.join(", ")}. La avviso all'80% e quando lo supera.` : "Non ho capito categoria e importo del budget: per esempio «budget di 300 euro al mese per i ristoranti».", "finanze");
+    }
+    if (RE_VITA.movimento.test(testo) && !/\?\s*$/.test(testo)) {
+      const lista = await estraiMovimenti(env, testo, k);
+      if (lista.length) {
+        const r = await (await alRegista(env, "/finanze/aggiungi", { movimenti: lista, fonte: corpo.daTelegram ? "telegram" : "chat" })).json();
+        const m = r.aggiunti || [];
+        if (m.length) return rispondi(`Registrato: ${m.map(x => `${x.tipo === "entrata" ? "entrata di " : ""}${conEuro(x.importo)} in ${x.categoria}${x.descrizione ? " (" + x.descrizione + ")" : ""}${x.data !== adesso().data ? " il " + x.data : ""}`).join("; ")}.`, "finanze");
+      }
+    }
+    if (RE_VITA.riepilogo.test(testo)) {
+      const mesi = await pensaJson(env, "Rispondi solo con JSON.", `Oggi è ${adesso().data}. RICHIESTA: ${testo}\nJSON: {"mese":"YYYY-MM a cui si riferisce (questo mese se non detto)"}`);
+      const mese = /^\d{4}-\d{2}$/.test(mesi?.dati?.mese || "") ? mesi.dati.mese : adesso().data.slice(0, 7);
+      const f = await (await alRegista(env, "/finanze?mese=" + mese)).json();
+      if (!f.movimenti.length) return rispondi(`Per ${nomeMese(mese)} non ho movimenti registrati. Mi dica le spese («ho speso 12 euro di pranzo») o mandi la foto degli scontrini su Telegram.`, "finanze");
+      const r = await pensa(env, personalita(env, null), [{ role: "user", content: `${testo}\n\nDATI REALI DEL CONTROLLO FINANZIARIO (${nomeMese(mese)}):\n${JSON.stringify({ uscite: f.uscite, entrate: f.entrate, saldo: f.saldo, perCategoria: f.perCategoria, movimenti: f.movimenti.slice(0, 40).map(x => [x.data, x.tipo, x.importo, x.categoria, x.descrizione]) })}\n\nRispondi usando solo questi dati, importi in euro all'italiana.` }]);
+      return rispondi(r?.testo || `A ${nomeMese(mese)}: uscite ${conEuro(f.uscite)}, entrate ${conEuro(f.entrate)}.`, "finanze");
+    }
     if (RA.impostaBriefing.test(testo)) {
       const r = await pensaJson(env, "Sei il modulo briefing di Jarvis. Rispondi solo con JSON.",
         `RICHIESTA: ${testo}\n\nJSON: {"tipo":"mattina|sera|settimana","attivo":true,"ora":"HH:MM o null","giorno":numero 0-6 o null,"interessi":["temi delle notizie"] oppure null}`);
@@ -1188,7 +1297,7 @@ async function chat(env, corpo, ctx) {
   }
 
   let contesto = { messaggi: [], fatti: [], passati: [], attivo: null };
-  try { contesto = await (await alRegista(env, "/contesto?con=" + con)).json(); } catch (e) { console.log("contesto", e.message); }
+  try { contesto = await (await alRegista(env, "/contesto?con=" + con + "&q=" + encodeURIComponent(testo.slice(0, 300)))).json(); } catch (e) { console.log("contesto", e.message); }
   let sistema = personalita(env, agente) +
     `\n\nCOSE CHE SAI DEL TITOLARE (usale con naturalezza, senza elencarle; se qualcosa è cambiato, fidati di ciò che dice ora):\n${testoFatti(contesto.fatti)}`;
   if (!agente) {
@@ -1198,6 +1307,7 @@ async function chat(env, corpo, ctx) {
   } else if (contesto.passati.length) {
     sistema += `\n\nINCARICHI PASSATI DELL'AZIENDA CHE POTREBBERO RIGUARDARTI:\n${testoPassati(contesto.passati, domanda, 3)}`;
   }
+  if (contesto.vita) sistema += "\n\nDATI PERSONALI DEL TITOLARE (reali, usali solo se pertinenti e senza inventare il resto):\n" + contesto.vita;
   sistema += datiEsterni;
   const storia = (contesto.messaggi || []).map(m => ({ role: m.role, content: m.content }));
   const risposta = await pensa(env, sistema, [...storia, { role: "user", content: domanda }]);
@@ -1283,6 +1393,15 @@ async function daTelegram(env, update, ctx) {
       await invia(`📎 Ho letto e archiviato «${r.documento.nome}».\n\n${r.documento.riassunto}\n\nPuò chiedermi qualsiasi cosa su questo documento.`);
       return;
     }
+    if (!didascalia || /scontrin|ricevut|fattur|spes[aoi]|pagat|bollett/i.test(didascalia)) {      // controllo finanziario
+      const s = await leggiScontrino(env, inBase64(buf), mime, kit(), guarda);
+      if (s) {
+        const r = await (await alRegista(env, "/finanze/aggiungi", { movimenti: [{ importo: s.importo, tipo: "uscita", categoria: s.categoria, descrizione: s.esercente || s.descrizione, data: s.data }], fonte: "scontrino" })).json();
+        const x = r.aggiunti?.[0];
+        if (x) { await invia(`🧾 Registrato: ${conEuro(x.importo)} in ${x.categoria}${x.descrizione ? " (" + x.descrizione + ")" : ""}, ${x.data}.\nSe è sbagliato scriva «cancella l'ultima spesa».`); return; }
+      }
+      if (didascalia) { await invia("Non riesco a leggere il totale dello scontrino: me lo scriva, per esempio «ho speso 23,40 euro da Esselunga»."); return; }
+    }
     const az = await organigramma(env);
     const agente = az.agenti.find(a => new RegExp("\\b" + a.nome + "\\b", "i").test(didascalia));
     const memoria = await (await alRegista(env, "/memoria")).json();
@@ -1294,6 +1413,8 @@ async function daTelegram(env, update, ctx) {
   }
   if (/^\/briefing/i.test(testo)) testo = "fammi il briefing";
   if (/^\/lista/i.test(testo)) testo = "leggimi la lista della spesa";
+  if (/^\/spese/i.test(testo)) testo = "quanto ho speso questo mese";
+  if (/^\/diario/i.test(testo)) testo = "leggimi il diario della settimana";
   if (!testo) return;
   await tg(env, "sendChatAction", { chat_id: conf.chatId, action: "typing" });
   const rif = m.reply_to_message?.message_id;
@@ -1433,6 +1554,21 @@ export default {
         { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY },
         { nome: "Ricerca web", ok: statoCollegamenti(env).ricerca }, { nome: "Google", ok: statoCollegamenti(env).google }, { nome: "Casa (Shelly)", ok: statoCollegamenti(env).shelly }, { nome: "Telegram", ok: statoCollegamenti(env).telegram }] });
+      if (via === "/api/finanze" || (via === "/api/salute" && request.method === "GET") || via === "/api/diario") return alRegista(env, via.slice(4) + url.search);
+      if (["/api/finanze/elimina", "/api/finanze/budget", "/api/finanze/annulla-ultimo", "/api/diario/conf", "/api/diario/elimina", "/api/diario/scrivi"].includes(via) && request.method === "POST") return alRegista(env, via.slice(4), corpo);
+      if (via === "/api/salute" && request.method === "POST") return alRegista(env, "/salute", corpo);      // dai Comandi Rapidi (Apple Salute)
+      if (via === "/api/finanze/testo" && request.method === "POST") {
+        const lista = await estraiMovimenti(env, pulisci(corpo.testo, 600), kit());
+        if (!lista.length) return json({ errore: "Non ho trovato un importo: scriva per esempio «23,40 euro al supermercato»." }, 400);
+        return alRegista(env, "/finanze/aggiungi", { movimenti: lista, fonte: "pagina" });
+      }
+      if (via === "/api/finanze/foto" && request.method === "POST") {
+        const mime = /^image\/(jpeg|png|webp|heic)$|^application\/pdf$/.test(corpo.tipo || "") ? corpo.tipo : null, dati = String(corpo.dati || "");
+        if (!mime || !dati || dati.length > 14e6) return json({ errore: "Serve una foto o un PDF di massimo 10 MB." }, 400);
+        const s = await leggiScontrino(env, dati, mime, kit(), guarda);
+        if (!s) return json({ errore: "Non riesco a leggere un totale: è uno scontrino?" }, 400);
+        return alRegista(env, "/finanze/aggiungi", { movimenti: [{ importo: s.importo, tipo: "uscita", categoria: s.categoria, descrizione: s.esercente || s.descrizione, data: s.data }], fonte: "scontrino" });
+      }
       if (via === "/api/protocolli" && request.method === "GET") return json(await protocolli(env));
       if (via === "/api/protocolli" && request.method === "POST") {
         const s = corpo.sveglia || {}, brano = pulisci(s.brano || "", 400).trim(), comando = pulisci(s.comando || "", 80).trim();

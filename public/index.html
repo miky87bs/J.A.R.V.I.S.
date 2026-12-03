@@ -96,6 +96,13 @@ label{display:grid;gap:4px;font:600 11px Orbitron,sans-serif;letter-spacing:.15e
 textarea.campo{min-height:90px;resize:vertical}
 #edIstr{min-height:200px}
 .avviso{color:var(--warn);min-height:1.4em;margin:0}
+.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.kpi .panel b{display:block;font:600 24px Orbitron,sans-serif;color:var(--ink);margin-top:4px;font-variant-numeric:tabular-nums}
+.cat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin:8px 0}.cat span:nth-child(2){font-variant-numeric:tabular-nums}
+.barra{grid-column:1/-1;height:6px;border-radius:3px;background:rgba(46,168,255,.12);overflow:hidden}.barra i{display:block;height:100%;background:var(--c1);box-shadow:0 0 6px var(--c1)}.barra i.oltre{background:var(--err);box-shadow:0 0 6px var(--err)}
+.mov{display:grid;grid-template-columns:86px minmax(0,1fr) auto 40px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(46,168,255,.12);font-size:16px}.mov .imp{font-variant-numeric:tabular-nums;text-align:right}.mov .imp.piu{color:#35f2a0}
+.mov button,.dia button{min-height:36px;padding:0 10px}.dia{display:grid;grid-template-columns:auto minmax(0,1fr) 40px;gap:4px 10px;align-items:start;padding:8px 0;border-bottom:1px solid rgba(46,168,255,.12)}
+.umore{color:var(--c1);letter-spacing:2px;white-space:nowrap}.tab-sal{width:100%;border-collapse:collapse;font-size:15px}.tab-sal th,.tab-sal td{padding:5px 6px;text-align:right;border-bottom:1px solid rgba(46,168,255,.12);font-variant-numeric:tabular-nums}.tab-sal th:first-child,.tab-sal td:first-child{text-align:left}
+@media (max-width:600px){.kpi .panel b{font-size:17px}.mov{grid-template-columns:70px minmax(0,1fr) auto 36px;font-size:15px}}
 #accesso .scheda{max-width:420px;margin-top:12vh;text-align:center}
 #accesso form{display:grid;gap:12px;margin-top:18px}
 
@@ -195,7 +202,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriCollegamenti">Collegamenti</button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCollegamenti">Collegamenti</button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <aside id="sx">
     <section class="panel"><div id="clock">--:--</div><div id="date"></div></section>
@@ -302,8 +309,29 @@ textarea.campo{min-height:90px;resize:vertical}
         <form id="agNuovaSent" class="fila" style="margin-top:8px"><input class="campo" id="agSentTesto" maxlength="300" placeholder="Avvisami se…" style="flex:1 1 260px"><button class="pieno" type="submit">Aggiungi</button></form><p class="avviso" id="agSeInfo"></p></section>
       <section class="panel"><h2>Incarichi ricorrenti dell'Azienda</h2><p class="vuoto">Esempio: «ogni lunedì alle 8 Rocco aggiorna il mio programma di allenamento».</p><div id="agRicorrenti"></div>
         <form id="agNuovoRic" class="fila" style="margin-top:8px"><input class="campo" id="agRicTesto" maxlength="400" placeholder="Ogni … l'Azienda…" style="flex:1 1 260px"><button class="pieno" type="submit">Aggiungi</button></form><p class="avviso" id="agRiInfo"></p></section>
+      <section class="panel"><h2>Diario serale</h2><p class="vuoto">Ogni sera Jarvis le chiede com'è andata (su Telegram e qui). Lei risponde anche con un vocale; oppure scriva «diario: …» quando vuole. Sofia e Leo possono tenerne conto quando parla con loro.</p>
+        <div class="fila" style="margin-top:8px"><label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px;flex:1 1 200px"><input type="checkbox" id="diAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Chiedimelo ogni sera alle</label><input class="campo" type="time" id="diOra" style="width:auto" aria-label="Ora del diario"><button type="button" id="diSalva">Salva</button></div>
+        <form id="diNuovo" class="fila" style="margin-top:8px"><input class="campo" id="diTesto" maxlength="2000" placeholder="Com'è andata oggi?" style="flex:1 1 260px" aria-label="Annotazione nel diario"><button class="pieno" type="submit">Annota</button></form><p class="avviso" id="diInfo" aria-live="polite"></p><div id="diVoci"></div></section>
+      <section class="panel"><h2>Salute</h2><p class="vuoto">Sonno, passi, battito e peso arrivano da Apple Salute tramite i Comandi Rapidi, ogni mattina alla sveglia. Jarvis li usa nel briefing; Nina, Rocco e Aurora li vedono quando parla con loro.</p><div id="saTabella" style="overflow-x:auto;margin-top:8px"></div></section>
       <section class="panel"><h2>Documenti</h2><p class="vuoto">PDF, foto di scontrini, bollette, contratti, manuali: Jarvis li legge e poi risponde alle domande («quando scade il contratto?»). Può anche mandarli da Telegram.</p><div id="agDocumenti"></div>
         <div class="fila" style="margin-top:8px"><label class="pieno" style="display:inline-grid;place-items:center;min-height:44px;padding:0 16px;border:1px solid var(--c1);border-radius:3px 10px 3px 10px;background:rgba(46,168,255,.18);color:var(--c1);cursor:pointer">Carica PDF o foto<input type="file" id="agFile" accept="application/pdf,image/*" hidden></label></div><p class="avviso" id="agDoInfo"></p></section>
+    </div>
+  </div>
+</div>
+
+<div class="velo" id="finanze" role="dialog" aria-modal="true" aria-labelledby="fiT">
+  <div class="scheda" style="max-width:900px">
+    <div class="testa"><div><h2 id="fiT">FINANZE</h2><p>Controllo finanziario: dica «ho speso 23 euro al supermercato», mandi la foto dello scontrino su Telegram o la carichi qui. Budget, resoconto del mese e avvisi quando sfora.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div style="display:grid;gap:14px">
+      <div class="fila" style="justify-content:space-between"><button type="button" id="fiPrima" aria-label="Mese precedente">◀</button><h3 id="fiMese" style="margin:0;font:600 15px Orbitron,sans-serif;letter-spacing:.15em;text-transform:uppercase"></h3><button type="button" id="fiDopo" aria-label="Mese successivo">▶</button></div>
+      <div class="kpi"><section class="panel"><h2>Uscite</h2><b id="fiUscite">–</b></section><section class="panel"><h2>Entrate</h2><b id="fiEntrate">–</b></section><section class="panel"><h2>Saldo</h2><b id="fiSaldo">–</b></section></div>
+      <section class="panel"><h2>Categorie e budget</h2><div id="fiCategorie"></div>
+        <form id="fiBudgetF" class="fila" style="margin-top:8px"><select class="campo" id="fiBudgetCat" style="flex:1 1 200px" aria-label="Categoria"></select><input class="campo" id="fiBudgetImp" type="number" min="0" step="10" inputmode="decimal" placeholder="€ al mese" style="width:130px" aria-label="Budget mensile in euro"><button class="pieno" type="submit">Imposta budget</button></form>
+        <p class="vuoto" style="margin-top:6px">Per togliere un budget lo imposti a 0. Jarvis la avvisa all'80% e al superamento.</p></section>
+      <section class="panel"><h2>Movimenti</h2>
+        <form id="fiNuovo" class="fila"><input class="campo" id="fiTesto" maxlength="300" placeholder="Es. 23,40 euro Esselunga · ieri 50 di benzina · stipendio 1.800" style="flex:1 1 260px" aria-label="Nuovo movimento"><button class="pieno" type="submit">Aggiungi</button></form>
+        <div class="fila" style="margin-top:8px"><label style="display:inline-grid;place-items:center;min-height:44px;padding:0 16px;border:1px solid var(--c1);border-radius:3px 10px 3px 10px;background:rgba(46,168,255,.18);color:var(--c1);cursor:pointer">Foto dello scontrino<input type="file" id="fiFoto" accept="image/*,application/pdf" hidden></label><button type="button" id="fiCsv">Esporta CSV</button></div>
+        <p class="avviso" id="fiInfo" aria-live="polite"></p><div id="fiMovimenti"></div></section>
     </div>
   </div>
 </div>
@@ -1035,7 +1063,7 @@ $('apriArchivio').onclick = apriArchivio;
 // ===== Agenda =====
 const GIORNI_SETT = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
 let AG = null;
-async function apriAgenda(){ apri('agenda'); await caricaAgenda(); }
+async function apriAgenda(){ apri('agenda'); caricaDiarioSalute(); await caricaAgenda(); }
 async function caricaAgenda(){ try { AG = await api('agenda'); } catch(e){ $('agBrInfo').textContent = e.message; return; } disegnaAgenda(); }
 function disegnaAgenda(){
   const b = AG.briefing, box = $('agBriefing'); box.replaceChildren();
@@ -1085,6 +1113,75 @@ $('agFile').onchange = async () => { const f = $('agFile').files[0]; if (!f) ret
   try { const d = await api('documenti', {nome: f.name, tipo: f.type || 'application/pdf', dati: b64}); $('agDoInfo').textContent = 'Letto: ' + d.documento.riassunto; caricaAgenda(); }
   catch(e){ $('agDoInfo').textContent = e.message; } $('agFile').value = ''; };
 $('apriAgenda').onclick = apriAgenda;
+
+// ===== Finanze =====
+let FI = null, FI_MESE = null;
+const EUR = n => (Number(n) || 0).toLocaleString('it-IT', {style: 'currency', currency: 'EUR'});
+const meseVicino = (m, d) => { const [a, b] = m.split('-').map(Number), x = new Date(Date.UTC(a, b - 1 + d, 15)); return x.toISOString().slice(0, 7); };
+async function caricaFinanze(){ try { FI = await api('finanze' + (FI_MESE ? '?mese=' + FI_MESE : '')); FI_MESE = FI.mese; disegnaFinanze(); } catch(e){ $('fiInfo').textContent = e.message; } }
+function disegnaFinanze(){
+  $('fiMese').textContent = new Date(FI.mese + '-15T12:00:00Z').toLocaleDateString('it-IT', {month: 'long', year: 'numeric'});
+  $('fiDopo').disabled = FI.mese >= new Date().toISOString().slice(0, 7);
+  $('fiUscite').textContent = EUR(FI.uscite); $('fiEntrate').textContent = EUR(FI.entrate); $('fiSaldo').textContent = EUR(FI.saldo);
+  const cb = $('fiCategorie'); cb.replaceChildren();
+  const max = Math.max(1, ...FI.perCategoria.map(c => Math.max(c.totale, c.budget || 0)));
+  if (!FI.perCategoria.length) cb.innerHTML = '<p class="vuoto">Nessuna spesa in questo mese.</p>';
+  FI.perCategoria.forEach(c => { const r = document.createElement('div'); r.className = 'cat';
+    const n = document.createElement('span'); n.textContent = c.categoria; const v = document.createElement('span'); v.textContent = EUR(c.totale) + (c.budget ? ' / ' + EUR(c.budget) : '');
+    const b = document.createElement('div'); b.className = 'barra'; const i = document.createElement('i'); i.style.width = Math.min(100, (c.totale / (c.budget || max)) * 100) + '%'; if (c.budget && c.totale > c.budget) i.className = 'oltre';
+    b.append(i); r.append(n, v, b); cb.append(r); });
+  if (!$('fiBudgetCat').options.length) FI.categorie.uscita.forEach(c => $('fiBudgetCat').append(new Option(c, c)));
+  const mb = $('fiMovimenti'); mb.replaceChildren();
+  if (!FI.movimenti.length) mb.innerHTML = '<p class="vuoto">Nessun movimento.</p>';
+  FI.movimenti.forEach(m => { const r = document.createElement('div'); r.className = 'mov';
+    const d = document.createElement('span'); d.textContent = m.data.slice(8) + '/' + m.data.slice(5, 7);
+    const t = document.createElement('span'); t.textContent = (m.descrizione ? m.descrizione + ' · ' : '') + m.categoria + (m.fonte === 'scontrino' ? ' 🧾' : '');
+    const v = document.createElement('span'); v.className = 'imp' + (m.tipo === 'entrata' ? ' piu' : ''); v.textContent = (m.tipo === 'entrata' ? '+' : '−') + EUR(m.importo);
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'rosso'; x.textContent = '✕'; x.setAttribute('aria-label', 'Elimina ' + t.textContent);
+    x.onclick = async () => { if (!confirm('Eliminare questo movimento?')) return; await api('finanze/elimina', {mid: m.id}); caricaFinanze(); };
+    r.append(d, t, v, x); mb.append(r); });
+}
+$('apriFinanze').onclick = () => { apri('finanze'); FI_MESE = null; caricaFinanze(); };
+$('fiPrima').onclick = () => { FI_MESE = meseVicino(FI_MESE, -1); caricaFinanze(); };
+$('fiDopo').onclick = () => { FI_MESE = meseVicino(FI_MESE, 1); caricaFinanze(); };
+$('fiNuovo').onsubmit = async e => { e.preventDefault(); const t = $('fiTesto').value.trim(); if (!t) return; $('fiInfo').textContent = 'Registro…';
+  try { const d = await api('finanze/testo', {testo: t}); $('fiTesto').value = ''; $('fiInfo').textContent = 'Registrato: ' + d.aggiunti.map(m => EUR(m.importo) + ' ' + m.categoria).join(', '); FI_MESE = null; caricaFinanze(); }
+  catch(err){ $('fiInfo').textContent = err.message; } };
+$('fiBudgetF').onsubmit = async e => { e.preventDefault();
+  try { await api('finanze/budget', {categoria: $('fiBudgetCat').value, importo: Number($('fiBudgetImp').value) || 0}); $('fiBudgetImp').value = ''; $('fiInfo').textContent = 'Budget aggiornato.'; caricaFinanze(); }
+  catch(err){ $('fiInfo').textContent = err.message; } };
+$('fiFoto').onchange = async () => { const f = $('fiFoto').files[0]; if (!f) return;
+  if (f.size > 10e6){ $('fiInfo').textContent = 'Il file è troppo grande: il massimo è 10 MB.'; return; }
+  $('fiInfo').textContent = 'Jarvis legge lo scontrino…';
+  const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(f); });
+  try { const d = await api('finanze/foto', {tipo: f.type || 'image/jpeg', dati: b64}); const m = d.aggiunti[0]; $('fiInfo').textContent = 'Registrato: ' + EUR(m.importo) + ' in ' + m.categoria + (m.descrizione ? ' (' + m.descrizione + ')' : '') + ', ' + m.data; FI_MESE = null; caricaFinanze(); }
+  catch(err){ $('fiInfo').textContent = err.message; } $('fiFoto').value = ''; };
+$('fiCsv').onclick = () => { if (!FI) return;
+  const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+  const righe = [['Data', 'Tipo', 'Categoria', 'Descrizione', 'Importo'].join(';'), ...FI.movimenti.slice().reverse().map(m => [m.data, m.tipo, q(m.categoria), q(m.descrizione), String(m.importo).replace('.', ',')].join(';'))];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + righe.join('\n')], {type: 'text/csv'})); a.download = 'Finanze ' + FI.mese + '.csv'; a.click(); };
+
+// ===== Diario e Salute (nell'Agenda) =====
+async function caricaDiarioSalute(){
+  try { const d = await api('diario'); $('diAttivo').checked = d.conf.attivo; $('diOra').value = d.conf.ora;
+    const box = $('diVoci'); box.replaceChildren(); if (!d.voci.length) box.innerHTML = '<p class="vuoto">Ancora nessuna annotazione.</p>';
+    d.voci.slice(0, 14).forEach(v => { const r = document.createElement('div'); r.className = 'dia';
+      const u = document.createElement('span'); u.className = 'umore'; u.textContent = '●'.repeat(v.umore) + '○'.repeat(5 - v.umore); u.title = 'Umore ' + v.umore + ' su 5';
+      const t = document.createElement('div'); const h = document.createElement('b'); h.textContent = new Date(v.data + 'T12:00:00').toLocaleDateString('it-IT', {weekday: 'short', day: 'numeric', month: 'short'}) + ' · ';
+      t.append(h, document.createTextNode(v.testo));
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'rosso'; x.textContent = '✕'; x.setAttribute('aria-label', 'Elimina annotazione del ' + v.data);
+      x.onclick = async () => { if (!confirm('Eliminare questa annotazione?')) return; await api('diario/elimina', {vid: v.id}); caricaDiarioSalute(); };
+      r.append(u, t, x); box.append(r); }); } catch(_) {}
+  try { const s = await api('salute'), g = Object.entries(s.giorni).sort(([a], [b]) => a < b ? 1 : -1).slice(0, 7), box = $('saTabella');
+    if (!g.length){ box.innerHTML = '<p class="vuoto">Nessun dato ancora: si attiva con il comando rapido «Jarvis Sveglia» (vedi guida).</p>'; return; }
+    const n = (x, d = 1) => typeof x === 'number' ? x.toLocaleString('it-IT', {maximumFractionDigits: d}) : '–';
+    box.innerHTML = '<table class="tab-sal"><thead><tr><th>Giorno</th><th>Sonno (h)</th><th>Passi</th><th>Battito</th><th>Peso</th></tr></thead><tbody></tbody></table>';
+    g.forEach(([d, v]) => { const tr = document.createElement('tr'); [new Date(d + 'T12:00:00').toLocaleDateString('it-IT', {weekday: 'short', day: 'numeric'}), n(v.sonno_ore), n(v.passi, 0), n(v.battito_riposo, 0), n(v.peso)].forEach(c => { const td = document.createElement('td'); td.textContent = c; tr.append(td); }); box.querySelector('tbody').append(tr); });
+  } catch(_) {}
+}
+$('diSalva').onclick = async () => { try { await api('diario/conf', {attivo: $('diAttivo').checked, ora: $('diOra').value}); $('diInfo').textContent = 'Salvato.'; } catch(e){ $('diInfo').textContent = e.message; } };
+$('diNuovo').onsubmit = async e => { e.preventDefault(); const t = $('diTesto').value.trim(); if (!t) return; $('diInfo').textContent = 'Annoto…';
+  try { const d = await api('diario/scrivi', {testo: t}); $('diTesto').value = ''; $('diInfo').textContent = d.risposta; caricaDiarioSalute(); } catch(err){ $('diInfo').textContent = err.message; } };
 
 // avvisi (promemoria, briefing, sentinelle): se la pagina è aperta Jarvis li dice ad alta voce
 let ultimoAvviso = 0; try { ultimoAvviso = Number(localStorage.getItem('jarvis_avviso') || 0); } catch(_) {}

@@ -46,6 +46,19 @@ Tutto si fa anche a voce o da Telegram:
 Un orologio di Cloudflare (cron ogni minuto, gratuito) sveglia Jarvis per promemoria, briefing, sentinelle e incarichi ricorrenti.
 Nell'Azienda c'è anche **Parla con la squadra**: entri in sala riunioni e Jarvis chiama gli agenti giusti.
 
+## Finanze, Salute e Diario
+
+- **Controllo finanziario (tasto *Finanze*)**: dica o scriva «ho speso 23,40 euro da Esselunga», «stipendio di 1.800 euro»,
+  «budget di 300 euro al mese per i ristoranti», «quanto ho speso questo mese?», «cancella l'ultima spesa».
+  Le foto degli scontrini mandate su Telegram (senza didascalia o con «scontrino») vengono lette e registrate da sole.
+  Avvisi all'80% e al superamento di ogni budget, resoconto del mese il giorno 1, esportazione CSV. Telegram: `/spese`.
+- **Apple Salute**: i Comandi Rapidi mandano a `POST /api/salute` (intestazione `x-jarvis-chiave`) campi come `passi`, `sonno`
+  (ore, minuti o «6 h 40 min»), `battito_riposo`, `peso`, `calorie_attive`, oppure un `testo` libero. Mandati prima delle 11,
+  passi e calorie valgono per il giorno prima. Jarvis li usa nel briefing e nel protocollo sveglia; Nina, Rocco e Aurora li vedono.
+- **Diario serale**: ogni sera (21:30, si cambia in *Agenda*) Jarvis chiede com'è andata; la prima risposta su Telegram o in chat
+  (anche vocale) finisce nel diario con l'umore della giornata. In ogni momento: «diario: …». Telegram: `/diario`.
+  Sofia e Leo ne tengono conto; il riepilogo della settimana riporta l'umore medio.
+
 ## Collegamenti (tasto *Collegamenti*, tutti gratuiti)
 
 | Collegamento | Cosa fa | Cosa serve su Cloudflare |

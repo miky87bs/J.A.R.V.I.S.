@@ -147,8 +147,9 @@ export async function briefing(env, db, tipo, k) {
       if (n) parti.push(`NOTIZIE SU ${tema.toUpperCase()}:\n${n.testo.slice(0, 900)}`);
     }
   }
+  if (k.vitaPerBriefing) parti.push(...await k.vitaPerBriefing(db, tipo === "sveglia" ? "mattina" : tipo));
   const fatti = ((await db.get("memoria")) || {}).fatti || [];
-  const stile = tipo === "sveglia" ? "il protocollo di risveglio, nello stile del J.A.R.V.I.S. dei film: apri con «Buongiorno, " + (env.TITOLO || "signore") + "», ora e giorno; poi un rapporto rapido dello stato di attivazione dei sistemi, uno per uno, con formule brevi come «online», «operativo», «in attesa di configurazione» (riferisci esattamente lo stato indicato, senza promuovere a operativo ciò che non lo è); poi meteo, impegni di oggi, email che contano, promemoria e Azienda; chiudi con una sola battuta asciutta. Massimo 16 frasi"
+  const stile = tipo === "sveglia" ? "il protocollo di risveglio, nello stile del J.A.R.V.I.S. dei film: apri con «Buongiorno, " + (env.TITOLO || "signore") + "», ora e giorno; poi un rapporto rapido dello stato di attivazione dei sistemi, uno per uno, con formule brevi come «online», «operativo», «in attesa di configurazione» (riferisci esattamente lo stato indicato, senza promuovere a operativo ciò che non lo è); poi come ha dormito e l'attività di ieri (se ci sono i dati di Salute), meteo, impegni di oggi, email che contano, promemoria, finanze solo se c'è un budget superato, e Azienda; chiudi con una sola battuta asciutta. Massimo 16 frasi"
     : tipo === "mattina" ? "il briefing del mattino: saluta, poi meteo, impegni di oggi, email che contano, promemoria, notizie e cosa aspetta l'Azienda"
     : tipo === "sera" ? "il riepilogo della sera: cosa resta aperto, cosa c'è domani, meteo di domani, un augurio di buona notte"
     : "il riepilogo della settimana: i giorni che arrivano, gli impegni principali, promemoria e Azienda";
