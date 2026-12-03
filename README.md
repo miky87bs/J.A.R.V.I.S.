@@ -41,6 +41,11 @@ La torre, dall'alto in basso:
 6. Viene creato il **PDF** della relazione e l'incarico finisce nell'**Archivio** (tasto in alto o piano terra),
    con la richiesta originale e il PDF da scaricare.
 
+**Lavora anche a pagina chiusa.** Gli incarichi li porta avanti il *Regista*, un piccolo servizio gratuito di
+Cloudflare (Durable Object) che si sveglia da solo. Puoi dare l'incarico e chiudere tutto: la squadra si ferma solo
+quando serve una tua risposta, segnalata dal numero sul tasto *Azienda*. Quando riapri la pagina vedi gli omini
+riprendere da dove erano, e a fine lavoro il PDF è già in archivio.
+
 Clicca un omino per parlargli direttamente o modificarne le istruzioni; con «+ Assumi» aggiungi un agente a un piano.
 Il tasto «Velocità» accelera le animazioni.
 
@@ -92,7 +97,8 @@ sostituire i file indicati.
 | File | Cosa fa |
 |---|---|
 | `public/index.html` | la pagina: nucleo animato, chat, voce, Azienda, appunti |
-| `src/worker.js` | il cervello: password, motori AI, riunioni, domande, relazione, archivio |
+| `src/worker.js` | il cervello: password, motori AI, chat e il Regista che porta avanti gli incarichi |
+| `src/pdf.js` | crea la relazione in PDF |
 | `src/azienda.js` | l'organigramma di partenza: team, agenti e le loro istruzioni |
 | `wrangler.jsonc` | la configurazione per Cloudflare |
 

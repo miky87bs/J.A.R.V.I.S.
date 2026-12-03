@@ -95,6 +95,7 @@ textarea.campo{min-height:90px;resize:vertical}
 .corpo{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:14px;min-height:0}
 #torre{overflow-y:auto;overscroll-behavior:contain;border-radius:4px;min-height:0;padding:0 2px 10px}
 #lato{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;min-height:0;padding-bottom:10px}
+#lato>*{flex:none}
 #palazzo{position:relative;margin:0 auto;max-width:980px;user-select:none}
 .tetto{height:56px;position:relative}
 .tetto::before{content:"";position:absolute;left:8%;right:8%;bottom:0;height:20px;border:1px solid var(--c2);border-bottom:0;background:linear-gradient(#0b2a45,#06182a)}
@@ -383,7 +384,7 @@ async function invia(testo){
     messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null);
     if (d.motore) $('motore').textContent = 'Motore: '+d.motore;
     parla(d.risposta);
-    if (d.progetto){ await caricaProgetto(d.progetto); apriAzienda(); ciclo(); }
+    if (d.progetto){ visto = 0; await caricaProgetto(d.progetto); apriAzienda(); osserva(); }
   } catch(e){ imposta('standby'); if (e.message !== 'accesso') messaggio('x', 'SISTEMA', 'Il collegamento con il cervello non risponde: '+e.message); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value; $('q').value = ''; invia(q); };
@@ -554,7 +555,7 @@ async function evento(e){
   if (e.t === 'vai'){ const chi = e.chi.filter(id => omini[id]); await Promise.all(chi.map((id, i) => attesa(i*110/VEL).then(() => muovi(id, e.dove)))); }
   else if (e.t === 'dice') await fumetto(e.chi, e.testo, false);
   else if (e.t === 'chiede'){ if (omini[e.chi]) omini[e.chi].el.classList.add('attesa'); await fumetto(e.chi, e.testo, true); }
-  else if (e.t === 'lavora') await lavoraAnim(e.chi);
+  else if (e.t === 'lavora'){ await lavoraAnim(e.chi); await attesa((visibile() ? 1400 : 0) / VEL); }
 }
 
 // scheda che si apre cliccando un omino
@@ -601,34 +602,35 @@ async function riprendi(){
   const lista = (await api('progetti')).progetti || [];
   aggiornaBadge(lista);
   const vivo = lista.find(x => ['convocazione','lavoro','attesa_risposte'].includes(x.stato));
-  if (vivo){ await caricaProgetto(vivo.id); progetto.domande.filter(q => q.stato === 'aperta').forEach(q => domandeAnnunciate.add(q.id)); ciclo(); }
+  if (vivo){ await caricaProgetto(vivo.id); visto = progetto.seq || 0; progetto.domande.filter(q => q.stato === 'aperta').forEach(q => domandeAnnunciate.add(q.id)); osserva(); }
   else mostraProgetto();
 }
 function aggiornaBadge(lista){ const n = lista ? lista.reduce((s, x) => s + (['convocazione','lavoro','attesa_risposte'].includes(x.stato) ? x.domande : 0), 0)
   : progetto ? progetto.domande.filter(q => q.stato === 'aperta').length : 0; $('badge').textContent = n; $('badge').hidden = !n; }
 
-async function ciclo(){
-  if (inCiclo || !progetto) return; inCiclo = true;
-  let errori = 0;
+// la squadra lavora da sola sul server (il Regista): la pagina guarda e anima le scene nuove
+let visto = 0, osservando = false;
+const ATTIVI = ['convocazione','lavoro','attesa_risposte'];
+async function osserva(){
+  if (osservando || !progetto) return; osservando = true;
   try {
-    while (progetto && ['convocazione','lavoro'].includes(progetto.stato)){
-      let d;
-      try { d = await api('progetti/avanza', {id: progetto.id}); }
-      catch(e){ if (e.message === 'accesso') break; d = {riprova: true, progetto}; }
-      fineLavoro();
-      progetto = d.progetto; mostraProgetto();
-      await recita(d.scena || []);
-      fineLavoro();
-      if (d.riprova){ if (++errori >= 3){ mostraProgetto('I motori non rispondono. Riprovi tra qualche minuto.'); break; } await attesa(15000); } else errori = 0;
+    while (progetto && ATTIVI.includes(progetto.stato)){
+      let p;
+      try { p = (await api('progetti/leggi?id='+encodeURIComponent(progetto.id))).progetto; }
+      catch(e){ if (e.message === 'accesso') break; await attesa(8000); continue; }
+      if (!progetto || p.id !== progetto.id) break;
+      const nuove = (p.scene || []).filter(e => e.seq > visto); visto = Math.max(visto, p.seq || 0);
+      progetto = p; mostraProgetto(p.avviso || undefined);
+      if (nuove.length){ await recita(nuove); fineLavoro(); }
+      else await attesa(document.hidden ? 30000 : p.stato === 'attesa_risposte' ? 8000 : 2500);
     }
-  } finally { inCiclo = false; }
-  if (progetto && progetto.stato === 'completato') await completato();
-  mostraProgetto();
+  } finally { osservando = false; }
+  if (progetto && progetto.stato === 'completato') completato();
 }
+const ciclo = osserva;
 
-async function completato(){
+function completato(){
   if (domandeAnnunciate.has('fine:'+progetto.id)) return; domandeAnnunciate.add('fine:'+progetto.id);
-  try { await archiviaPDF(progetto); } catch(e){ console.warn(e); }
   parla(chiamata()+', la relazione su '+progetto.titolo+' è pronta. L\'ho archiviata.');
   messaggio('x', 'JARVIS', 'Relazione «'+progetto.titolo+'» pronta e archiviata.');
 }
@@ -654,7 +656,7 @@ function mostraProgetto(avviso){
   const bott = (testo, f, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = testo; if (cls) b.className = cls; b.onclick = f; fila.append(b); return b; };
   if (p.stato === 'completato'){ bott('Scarica PDF', () => scaricaPDF(p), 'pieno'); bott('Nuovo incarico', () => { progetto = null; mostraProgetto(); }); }
   else if (vivo){
-    if (avviso) bott('Riprova', () => { mostraProgetto(); ciclo(); }, 'pieno');
+    if (avviso) bott('Riprova ora', async () => { await api('progetti/riprova', {id: p.id}); osserva(); }, 'pieno');
     const ann = bott('Annulla incarico', async () => { if (ann.dataset.c !== '1'){ ann.dataset.c = '1'; ann.textContent = 'Confermi?'; return; }
       progetto = (await api('progetti/annulla', {id: p.id})).progetto; mostraProgetto(); }, 'rosso'); }
   else bott('Nuovo incarico', () => { progetto = null; mostraProgetto(); }, 'pieno');
@@ -665,7 +667,7 @@ function moduloIncarico(box){
   const f = document.createElement('form'); f.style.display = 'grid'; f.style.gap = '8px';
   f.innerHTML = '<textarea class="campo" id="nuovoIncarico" maxlength="3000" placeholder="Es. Organizzami 4 giorni a Lisbona a maggio, oppure: preparami un piano per rimettermi in forma."></textarea><button class="pieno" type="submit">Affida a Jarvis</button><p class="avviso"></p>';
   f.onsubmit = async e => { e.preventDefault(); const testo = f.querySelector('textarea').value.trim(); if (!testo) return;
-    try { progetto = (await api('progetti', {richiesta: testo})).progetto; mostraProgetto(); ciclo(); } catch(err){ f.querySelector('.avviso').textContent = err.message; } };
+    try { visto = 0; progetto = (await api('progetti', {richiesta: testo})).progetto; mostraProgetto(); osserva(); } catch(err){ f.querySelector('.avviso').textContent = err.message; } };
   box.append(f);
 }
 function disegnaDomande(){
@@ -681,7 +683,7 @@ function disegnaDomande(){
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); c.requestSubmit(); } });
     const manda = async salta => { c.querySelectorAll('button').forEach(b => b.disabled = true);
       try { const d = await api('progetti/risposta', {id: p.id, domanda: q.id, risposta: ta.value, salta});
-        progetto = d.progetto; if (omini[q.agente]) omini[q.agente].el.classList.remove('attesa'); mostraProgetto(); await recita(d.scena || []); ciclo(); }
+        progetto = d.progetto; if (omini[q.agente]) omini[q.agente].el.classList.remove('attesa'); mostraProgetto(); osserva(); }
       catch(err){ c.querySelectorAll('button').forEach(b => b.disabled = false); ta.placeholder = err.message; } };
     c.onsubmit = e => { e.preventDefault(); if (ta.value.trim()) manda(false); };
     c.querySelector('[data-salta]').onclick = () => manda(true);
@@ -698,78 +700,13 @@ function disegnaVerbale(){
     d.append(s, document.createTextNode(x.testo)); return d; }));
 }
 
-// ===== Relazione in PDF (generatore interno, nessuna libreria esterna) =====
-const LARG = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,
-  667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,
-  556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
-const latino = t => String(t || '').replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[•·]/g, '-').replace(/€/g, 'EUR').replace(/\t/g, '  ').replace(/[^\x0A\x20-\x7E\xA0-\xFF]/g, '');
-function larghezzaTesto(t, size, grassetto){ let w = 0; for (const ch of t){ const b = ch.normalize('NFD').charCodeAt(0); w += (b >= 32 && b <= 126) ? LARG[b-32] : 556; } return w * size / 1000 * (grassetto ? 1.07 : 1); }
-function avvolgi(t, size, grassetto, max){
-  const righe = [];
-  for (const par of latino(t).split('\n')){
-    let r = '';
-    for (let parola of par.split(/ +/)){
-      while (larghezzaTesto(parola, size, grassetto) > max){ let k = parola.length; while (k > 1 && larghezzaTesto(parola.slice(0, k), size, grassetto) > max) k--; if (r){ righe.push(r); r = ''; } righe.push(parola.slice(0, k)); parola = parola.slice(k); }
-      const prova = r ? r + ' ' + parola : parola;
-      if (larghezzaTesto(prova, size, grassetto) > max && r){ righe.push(r); r = parola; } else r = prova;
-    }
-    righe.push(r);
-  }
-  return righe;
-}
-function creaPDF(p){
-  const PW = 595.28, PH = 841.89, M = 51, L = PW - 2*M, pagine = [];
-  let c, y;
-  const esc = t => t.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-  const col = rgb => rgb.map(v => (v/255).toFixed(3)).join(' ');
-  const nuova = () => { c = []; pagine.push(c); y = PH - 56; };
-  const riga = (t, x, yy, size, font, rgb) => c.push(`BT /${font} ${size} Tf ${col(rgb)} rg ${x.toFixed(2)} ${yy.toFixed(2)} Td (${esc(t)}) Tj ET`);
-  const scrivi = (t, size = 11, font = 'F1', rgb = [25,30,40], dopo = 6) => {
-    for (const r of avvolgi(t, size, font === 'F2', L)){ if (y < 60) nuova(); riga(r, M, y, size, font, rgb); y -= size * 1.38; } y -= dopo; };
-  const titolo = t => { if (y < 110) nuova(); y -= 8; c.push(`${col([27,134,217])} rg ${M} ${(y+16).toFixed(2)} 40 2 re f`); scrivi(t, 13, 'F2', [11,60,110], 4); };
-  nuova();
-  c.push(`${col([4,17,32])} rg 0 ${PH-96} ${PW} 96 re f`);
-  riga('J.A.R.V.I.S.  -  RELAZIONE', M, PH-46, 20, 'F2', [46,168,255]);
-  riga(latino('Azienda di ' + (CFG.nome || 'Titolare') + '  -  ' + (p.relazione?.data || p.aggiornato || '')), M, PH-72, 10, 'F1', [200,225,245]);
-  y = PH - 132;
-  scrivi(p.relazione?.titolo || p.titolo, 18, 'F2', [10,20,35], 10);
-  titolo('Richiesta del titolare'); scrivi(p.richiesta);
-  titolo('Squadra'); scrivi(p.partecipanti.map(id => { const a = AZ.agenti.find(x => x.id === id); return a ? a.nome + ' (' + a.ruolo + ')' : id; }).join(', '));
-  if (p.relazione?.sintesi){ titolo('Sintesi di Jarvis'); scrivi(p.relazione.sintesi); }
-  p.compiti.forEach(k => { const a = AZ.agenti.find(x => x.id === k.agente) || {nome: k.agente, ruolo: ''};
-    titolo(a.nome + ' - ' + a.ruolo); scrivi('Compito: ' + k.compito, 10, 'F3', [70,80,95], 4); scrivi(k.risultato || 'Nessun risultato.'); });
-  (p.revisioni || []).forEach(r => { titolo('Revisione di ' + nomeDi(r.capo)); scrivi(r.testo); });
-  const qa = p.domande.filter(q => q.stato === 'risposta');
-  if (qa.length){ titolo('Domande e risposte del titolare'); qa.forEach(q => { scrivi(nomeDi(q.agente) + ': ' + q.testo, 10, 'F2', [40,50,65], 1); scrivi(q.risposta, 10); }); }
-  if (p.relazione?.prossimiPassi?.length){ titolo('Prossimi passi'); p.relazione.prossimiPassi.forEach((x, i) => scrivi((i+1) + '. ' + x, 11, 'F1', [25,30,40], 2)); }
-  titolo('Verbale delle riunioni');
-  p.verbale.filter(v => v.tipo !== 'sistema').forEach(v => scrivi(v.ora + '  ' + (v.chi === 'Titolare' ? (CFG.nome || 'Titolare') : v.chi) + ': ' + v.testo, 9, 'F1', [60,70,85], 2));
-  pagine.forEach((pg, i) => pg.push(`BT /F1 8 Tf ${col([140,150,160])} rg ${(PW-M-60).toFixed(2)} 28 Td (Pagina ${i+1} di ${pagine.length}) Tj ET`));
-  // assemblaggio del file PDF
-  const ogg = [], n = pagine.length, base = 6;
-  ogg[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-  ogg[2] = `<< /Type /Pages /Count ${n} /Kids [${pagine.map((_, i) => (base + i*2) + ' 0 R').join(' ')}] >>`;
-  ogg[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
-  ogg[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
-  ogg[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>';
-  pagine.forEach((pg, i) => { const flusso = pg.join('\n');
-    ogg[base + i*2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${base + i*2 + 1} 0 R >>`;
-    ogg[base + i*2 + 1] = `<< /Length ${flusso.length} >>\nstream\n${flusso}\nendstream`; });
-  let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const pos = [];
-  for (let i = 1; i < ogg.length; i++){ pos[i] = out.length; out += `${i} 0 obj\n${ogg[i]}\nendobj\n`; }
-  const xref = out.length;
-  out += `xref\n0 ${ogg.length}\n0000000000 65535 f \n` + pos.slice(1).map(x => String(x).padStart(10, '0') + ' 00000 n \n').join('');
-  out += `trailer\n<< /Size ${ogg.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
-  const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
-  return bytes;
-}
-function inBase64(bytes){ let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
-const nomeFile = p => 'Relazione '+latino(p.titolo).replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 60)+'.pdf';
-async function archiviaPDF(p){ const b64 = inBase64(creaPDF(p)); await api('progetti/pdf', {id: p.id, pdf: b64}); return b64; }
+// ===== Relazione in PDF: la crea il Regista sul server a fine incarico =====
+const latino = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 _-]/g, '');
+const nomeFile = p => 'Relazione '+latino(p.titolo).trim().slice(0, 60)+'.pdf';
 async function scaricaPDF(p){
   let b64 = null;
   try { b64 = (await api('progetti/pdf?id='+encodeURIComponent(p.id))).pdf; } catch(_) {}
-  if (!b64){ if (!p.verbale) p = (await api('progetti/leggi?id='+encodeURIComponent(p.id))).progetto; b64 = await archiviaPDF(p); }
+  if (!b64) b64 = (await api('progetti/pdf', {id: p.id})).pdf;
   const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   const url = URL.createObjectURL(new Blob([arr], {type: 'application/pdf'})), a = document.createElement('a');
   a.href = url; a.download = nomeFile(p); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -789,7 +726,7 @@ async function apriArchivio(){
       if (x.stato === 'completato'){ const b = document.createElement('button'); b.type = 'button'; b.className = 'pieno'; b.textContent = 'Scarica PDF';
         b.onclick = async () => { b.disabled = true; b.textContent = 'Preparo…'; try { await scaricaPDF(x); } catch(e){ alertino(s, e.message); } b.disabled = false; b.textContent = 'Scarica PDF'; }; fila.append(b); }
       const ap = document.createElement('button'); ap.type = 'button'; ap.textContent = 'Apri verbale';
-      ap.onclick = async () => { await caricaProgetto(x.id); chiudi('archivio'); apriAzienda(); if (['convocazione','lavoro'].includes(progetto.stato)) ciclo(); }; fila.append(ap);
+      ap.onclick = async () => { await caricaProgetto(x.id); visto = progetto.seq || 0; chiudi('archivio'); apriAzienda(); osserva(); }; fila.append(ap);
       box.append(s); });
   } catch(e){ box.textContent = e.message; }
 }

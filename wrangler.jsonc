@@ -11,6 +11,9 @@
   "ai": { "binding": "AI" },
   // memoria per appunti e agenti: Cloudflare la crea da solo al primo deploy
   "kv_namespaces": [{ "binding": "MEMORIA" }],
+  // il Regista: porta avanti gli incarichi dell'Azienda anche a pagina chiusa (Durable Object gratuito, basato su SQLite)
+  "durable_objects": { "bindings": [{ "name": "REGISTA", "class_name": "Regista" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Regista"] }],
   "vars": {
     "NOME": "",
     "TITOLO": "signore"

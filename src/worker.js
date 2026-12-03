@@ -5,6 +5,7 @@
 // Idee di partenza: progetto "jarvis-base" di Andrea Buzzatti (licenza MIT).
 
 import { TEAM, AGENTI } from "./azienda.js";
+import { creaPDF } from "./pdf.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODELLI = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
@@ -188,8 +189,9 @@ async function cercaAppunti(env, domanda) {
 }
 
 // ========================================================================================== AZIENDA ===
-// Un progetto è l'incarico del titolare. Avanza un passo per volta: ogni passo restituisce una "scena"
-// (chi si muove, chi parla) che la pagina anima nel palazzo.
+// Un progetto è l'incarico del titolare. Lo porta avanti il Regista (un Durable Object) un passo per volta,
+// anche a pagina chiusa. Ogni passo aggiunge al progetto una "scena" numerata (chi si muove, chi parla)
+// che la pagina, quando è aperta, anima nel palazzo. "db" è l'archivio del Regista.
 
 const nomeDi = (az, id) => id === "jarvis" ? "Jarvis" : (az.agenti.find(a => a.id === id)?.nome || id);
 const agenteDi = (az, id) => az.agenti.find(a => a.id === id);
@@ -201,13 +203,19 @@ function verbale(p, chi, testo, tipo = "riunione") {
   if (p.verbale.length > 300) p.verbale.splice(0, p.verbale.length - 300);
 }
 
-async function salvaProgetto(env, p, aggiornaIndice) {
+function registraScena(p, scena) {
+  p.seq ||= 0; p.scene ||= [];
+  for (const e of scena) p.scene.push({ ...e, seq: ++p.seq });
+  if (p.scene.length > 200) p.scene.splice(0, p.scene.length - 200);
+}
+
+async function salvaProgetto(db, p, aggiornaIndice) {
   p.aggiornato = oraItalia().breve;
-  await scrivi(env, "progetto:" + p.id, p);
+  await db.put("progetto:" + p.id, p);
   if (aggiornaIndice) {
-    const indice = (await leggi(env, "progetti", [])).filter(x => x.id !== p.id);
+    const indice = ((await db.get("progetti")) || []).filter(x => x.id !== p.id);
     indice.unshift(riassunto(p));
-    await scrivi(env, "progetti", indice.slice(0, 200));
+    await db.put("progetti", indice.slice(0, 200));
   }
 }
 
@@ -226,15 +234,17 @@ function lavoroColleghi(p, az, escluso) {
   return [...righe, ...capi].join("\n\n") || "Nessuno ancora.";
 }
 
-async function creaProgetto(env, richiesta) {
+async function creaProgetto(db, richiesta) {
   richiesta = pulisci(richiesta, 3000).trim();
   if (!richiesta) return { errore: "Scriva l'incarico." };
-  const indice = await leggi(env, "progetti", []);
+  const indice = (await db.get("progetti")) || [];
   if (indice.some(x => ATTIVI.includes(x.stato))) return { errore: "C'è già un incarico in corso: lo completi o lo annulli prima di darne un altro." };
   const p = { id: idNuovo(), titolo: "Nuovo incarico", richiesta, stato: "convocazione", creato: oraItalia().breve, aggiornato: "",
-    partecipanti: [], compiti: [], domande: [], consulti: [], revisioni: [], verbale: [], relazione: null, passi: 0, motore: "" };
+    partecipanti: [], compiti: [], domande: [], consulti: [], revisioni: [], verbale: [], relazione: null, passi: 0, motore: "",
+    scene: [], seq: 0, errori: 0, avviso: "", pdf: false };
   verbale(p, "Titolare", richiesta, "incarico");
-  await salvaProgetto(env, p, true);
+  await salvaProgetto(db, p, true);
+  await db.put("attivo", p.id);
   return { progetto: p };
 }
 
@@ -403,11 +413,11 @@ async function relazione(env, p, az, scena) {
 }
 
 // --- Un passo del progetto --------------------------------------------------------------------------------------
-async function avanza(env, id) {
-  const p = await leggi(env, "progetto:" + id, null);
-  if (!p) return json({ errore: "Incarico non trovato." }, 404);
+async function passo(env, db, id) {
+  const p = await db.get("progetto:" + id);
+  if (!p) return { errore: "Incarico non trovato." };
   const scena = [];
-  if (!["convocazione", "lavoro"].includes(p.stato)) return json({ progetto: p, scena });
+  if (!["convocazione", "lavoro"].includes(p.stato)) return { progetto: p };
   const az = await organigramma(env);
   p.passi++;
   let esito = {};
@@ -427,24 +437,29 @@ async function avanza(env, id) {
     else if (capoDaFare) esito = await revisione(env, p, az, capoDaFare, scena);
     else esito = await relazione(env, p, az, scena);
   }
-  if (esito.riprova) p.passi--;
+  if (esito.riprova) { p.passi--; p.errori = (p.errori || 0) + 1; p.avviso = "I motori non rispondono: la squadra riprova da sola tra poco."; }
+  else { p.errori = 0; p.avviso = ""; }
   if (p.stato === "lavoro" && !p.compiti.some(c => c.stato === "da_fare") && !p.consulti.some(c => c.stato === "aperto") && p.compiti.some(c => c.stato === "attesa")) {
     p.stato = "attesa_risposte"; esito.indice = true;
   }
-  await salvaProgetto(env, p, esito.indice || p.passi % 5 === 0);
-  return json({ progetto: p, scena, riprova: !!esito.riprova });
+  if (p.stato === "completato" && !p.pdf) {
+    try { await db.put("pdf:" + p.id, creaPDF(p, az, env.NOME)); p.pdf = true; } catch (e) { console.log("PDF", e.message); }
+  }
+  registraScena(p, scena);
+  await salvaProgetto(db, p, true);
+  return { progetto: p, riprova: !!esito.riprova };
 }
 
 // --- Il titolare risponde a una domanda ---------------------------------------------------------------------
-async function rispondi(env, corpo) {
-  const p = await leggi(env, "progetto:" + corpo.id, null);
-  if (!p) return json({ errore: "Incarico non trovato." }, 404);
+async function rispondi(env, db, corpo) {
+  const p = await db.get("progetto:" + corpo.id);
+  if (!p) return { errore: "Incarico non trovato." };
   const q = p.domande.find(x => x.id === corpo.domanda);
-  if (!q || q.stato !== "aperta") return json({ errore: "Domanda non trovata o già chiusa." }, 400);
+  if (!q || q.stato !== "aperta") return { errore: "Domanda non trovata o già chiusa." };
   const az = await organigramma(env);
   const saltata = !!corpo.salta;
   q.risposta = saltata ? "Il titolare non ha questa informazione: procedi senza, indicando cosa andrebbe verificato." : pulisci(corpo.risposta, 2000).trim();
-  if (!q.risposta) return json({ errore: "Scriva una risposta." }, 400);
+  if (!q.risposta) return { errore: "Scriva una risposta." };
   q.stato = "risposta";
   if (!saltata) {
     const conoscenze = await leggi(env, "conoscenze", []);
@@ -460,10 +475,81 @@ async function rispondi(env, corpo) {
   const frase = saltata ? `Il titolare non ha l'informazione chiesta da ${nomeDi(az, q.agente)}: si procede indicando cosa verificare.`
     : `Il titolare ha risposto a ${nomeDi(az, q.agente)}. Domanda: ${q.testo} Risposta: ${q.risposta}`;
   verbale(p, "Jarvis", frase, "risposta");
-  const scena = [{ t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "riunione" }, { t: "dice", chi: "jarvis", testo: frase }, { t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "scrivania" }];
+  registraScena(p, [{ t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "riunione" }, { t: "dice", chi: "jarvis", testo: frase }, { t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "scrivania" }]);
   if (p.stato === "attesa_risposte" && p.compiti.some(c => c.stato === "da_fare")) p.stato = "lavoro";
-  await salvaProgetto(env, p, true);
-  return json({ progetto: p, scena });
+  await salvaProgetto(db, p, true);
+  return { progetto: p };
+}
+
+// ====================================================================================== IL REGISTA ===
+// Un Durable Object: un solo regista per tutta l'Azienda, che fa una cosa alla volta e si sveglia da solo.
+const regista = env => env.REGISTA.get(env.REGISTA.idFromName("azienda"));
+const alRegista = (env, percorso, corpo) => regista(env).fetch("https://regista" + percorso,
+  corpo ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) } : undefined);
+
+export class Regista {
+  constructor(state, env) {
+    this.state = state; this.env = env; this.coda = Promise.resolve();
+    this.db = { get: k => state.storage.get(k), put: (k, v) => state.storage.put(k, v) };
+  }
+  inFila(fn) { const r = this.coda.then(fn, fn); this.coda = r.catch(() => {}); return r; }      // una cosa alla volta
+  sveglia(ms) { return this.state.storage.setAlarm(Date.now() + ms); }
+
+  async alarm() {
+    await this.inFila(async () => {
+      const id = await this.db.get("attivo");
+      if (!id) return;
+      const r = await passo(this.env, this.db, id);
+      const p = r.progetto;
+      if (!p || !["convocazione", "lavoro"].includes(p.stato)) { if (!p || !ATTIVI.includes(p.stato)) await this.state.storage.delete("attivo"); return; }
+      await this.sveglia(r.riprova ? Math.min(600000, 30000 * 2 ** Math.min(p.errori - 1, 4)) : 1500);
+    });
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url), via = url.pathname, db = this.db;
+    const corpo = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+    const id = String(corpo.id || url.searchParams.get("id") || "").replace(/[^a-z0-9-]/gi, "");
+    const errore = (r, codice = 400) => r.errore ? json(r, codice) : null;
+
+    if (via === "/progetti" && request.method === "GET") return json({ progetti: (await db.get("progetti")) || [] });
+    if (via === "/leggi") { const p = await db.get("progetto:" + id); return p ? json({ progetto: p }) : json({ errore: "Incarico non trovato." }, 404); }
+    if (via === "/pdf" && request.method === "GET") { const pdf = await db.get("pdf:" + id); return pdf ? json({ pdf }) : json({ errore: "PDF non ancora archiviato." }, 404); }
+
+    return this.inFila(async () => {
+      if (via === "/progetti") {
+        const r = await creaProgetto(db, corpo.richiesta);
+        if (!r.errore) await this.sveglia(300);
+        return errore(r) || json(r);
+      }
+      if (via === "/risposta") {
+        const r = await rispondi(this.env, db, { ...corpo, id });
+        if (!r.errore && r.progetto.stato === "lavoro") await this.sveglia(300);
+        return errore(r) || json(r);
+      }
+      if (via === "/riprova") {
+        const p = await db.get("progetto:" + id);
+        if (p && ["convocazione", "lavoro"].includes(p.stato)) { await db.put("attivo", p.id); await this.sveglia(300); }
+        return json({ ok: true });
+      }
+      if (via === "/annulla") {
+        const p = await db.get("progetto:" + id);
+        if (!p) return json({ errore: "Incarico non trovato." }, 404);
+        p.stato = "annullato"; verbale(p, "Titolare", "Incarico annullato.", "sistema");
+        await salvaProgetto(db, p, true);
+        if ((await db.get("attivo")) === id) await this.state.storage.delete("attivo");
+        return json({ progetto: p });
+      }
+      if (via === "/pdf") {                       // ricrea il PDF (per esempio dopo aver cambiato il nome di un agente)
+        const p = await db.get("progetto:" + id);
+        if (!p || p.stato !== "completato") return json({ errore: "La relazione non è ancora pronta." }, 400);
+        const pdf = creaPDF(p, await organigramma(this.env), this.env.NOME);
+        await db.put("pdf:" + id, pdf); p.pdf = true; await salvaProgetto(db, p, false);
+        return json({ pdf });
+      }
+      return json({ errore: "Percorso sconosciuto." }, 404);
+    });
+  }
 }
 
 // ============================================================================================== CHAT ===
@@ -476,7 +562,7 @@ async function chat(env, corpo) {
 
   const incarico = !agente && testo.match(INCARICO);
   if (incarico) {
-    const r = await creaProgetto(env, incarico[1]);
+    const r = await (await alRegista(env, "/progetti", { richiesta: incarico[1] })).json();
     if (r.errore) return json({ risposta: r.errore, motore: "azienda" });
     return json({ risposta: "Ricevuto. Convoco la riunione con i responsabili e le farò sapere se servono informazioni.", motore: "azienda", progetto: r.progetto.id });
   }
@@ -499,7 +585,7 @@ async function chat(env, corpo) {
     sistema += "\n\nAppunti dell'utente trovati in memoria (rispondi solo con questi, senza inventare):\n" + ((await cercaAppunti(env, testo)) || "Nessun appunto corrispondente.");
   }
   if (!agente) {
-    const attivo = (await leggi(env, "progetti", [])).find(x => ATTIVI.includes(x.stato));
+    const attivo = (((await (await alRegista(env, "/progetti")).json()).progetti) || []).find(x => ATTIVI.includes(x.stato));
     if (attivo) sistema += `\n\nIncarico in corso nell'Azienda: "${attivo.titolo}" (stato: ${attivo.stato.replace("_", " ")}, domande aperte per il titolare: ${attivo.domande}).`;
   }
   const storia = (Array.isArray(corpo.storia) ? corpo.storia : []).slice(-MAX_STORIA)
@@ -563,27 +649,9 @@ export default {
       if (via === "/api/azienda/elimina" && request.method === "POST") return eliminaAgente(env, id);
       if (via === "/api/conoscenze") return json({ conoscenze: (await leggi(env, "conoscenze", [])).slice(-300) });
 
-      if (via === "/api/progetti" && request.method === "GET") return json({ progetti: await leggi(env, "progetti", []) });
-      if (via === "/api/progetti" && request.method === "POST") { const r = await creaProgetto(env, corpo.richiesta); return r.errore ? json(r, 400) : json(r); }
-      if (via === "/api/progetti/leggi") { const p = await leggi(env, "progetto:" + id, null); return p ? json({ progetto: p }) : json({ errore: "Incarico non trovato." }, 404); }
-      if (via === "/api/progetti/avanza" && request.method === "POST") return avanza(env, id);
-      if (via === "/api/progetti/risposta" && request.method === "POST") return rispondi(env, { ...corpo, id });
-      if (via === "/api/progetti/annulla" && request.method === "POST") {
-        const p = await leggi(env, "progetto:" + id, null);
-        if (!p) return json({ errore: "Incarico non trovato." }, 404);
-        p.stato = "annullato"; verbale(p, "Titolare", "Incarico annullato.", "sistema");
-        await salvaProgetto(env, p, true);
-        return json({ progetto: p });
-      }
-      if (via === "/api/progetti/pdf" && request.method === "POST") {
-        const pdf = String(corpo.pdf || "");
-        if (!/^[A-Za-z0-9+/=]+$/.test(pdf) || pdf.length > 8_000_000) return json({ errore: "PDF non valido." }, 400);
-        await scrivi(env, "pdf:" + id, pdf);
-        return json({ ok: true });
-      }
-      if (via === "/api/progetti/pdf") {
-        const pdf = env.MEMORIA ? await env.MEMORIA.get("pdf:" + id) : null;
-        return pdf ? json({ pdf }) : json({ errore: "PDF non ancora archiviato." }, 404);
+      if (via.startsWith("/api/progetti")) {
+        const sotto = via.slice("/api/progetti".length) || "/progetti";
+        return alRegista(env, sotto + (url.search || ""), request.method === "POST" ? { ...corpo, id } : null);
       }
     } catch (e) {
       console.log("Errore", via, e.message);
