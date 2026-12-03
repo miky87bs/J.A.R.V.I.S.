@@ -1,5 +1,5 @@
 // J.A.R.V.I.S. su Cloudflare – il cervello.
-// Riceve le domande dalla pagina, sceglie il motore gratuito disponibile (Groq → Gemini → Workers AI),
+// Riceve le domande dalla pagina, sceglie il motore gratuito disponibile (Groq → Gemini → GitHub Models → Workers AI),
 // conserva appunti, organigramma, conoscenze e progetti dell'Azienda nel database KV di Cloudflare
 // e porta avanti gli incarichi un passo alla volta (riunione, lavoro, domande al titolare, relazione).
 // Idee di partenza: progetto "jarvis-base" di Andrea Buzzatti (licenza MIT).
@@ -10,6 +10,8 @@ const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODELLI = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 const GEMINI_MODELLI = ["gemini-flash-latest", "gemini-flash-lite-latest"];
+const GITHUB_URL = "https://models.github.ai/inference/chat/completions";
+const GITHUB_MODELLI = ["openai/gpt-4.1-mini", "openai/gpt-4o-mini", "meta/Llama-3.3-70B-Instruct"];
 const CF_MODELLI = ["@cf/zai-org/glm-4.7-flash", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"];
 
 const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
@@ -123,6 +125,24 @@ async function conGemini(env, sistema, messaggi, formatoJson) {
   return null;
 }
 
+async function conGithub(env, sistema, messaggi, formatoJson) {
+  if (!env.GITHUB_MODELS_TOKEN) return null;
+  const modelli = env.MODELLO_GITHUB ? [env.MODELLO_GITHUB, ...GITHUB_MODELLI] : GITHUB_MODELLI;
+  for (const modello of modelli) {
+    try {
+      const corpo = { model: modello, max_tokens: formatoJson ? 2500 : 900, messages: [{ role: "system", content: sistema }, ...messaggi] };
+      if (formatoJson) corpo.response_format = { type: "json_object" };
+      const r = await fetch(GITHUB_URL, { method: "POST", headers: { "content-type": "application/json", accept: "application/vnd.github+json",
+        authorization: "Bearer " + env.GITHUB_MODELS_TOKEN, "x-github-api-version": "2022-11-28" }, body: JSON.stringify(corpo) });
+      if (!r.ok) { console.log("GitHub Models", modello, r.status); continue; }
+      const d = await r.json();
+      const testo = (d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      if (testo) return { testo, motore: "GitHub Models · " + modello.split("/").pop() };
+    } catch (e) { console.log("GitHub Models errore", e.message); }
+  }
+  return null;
+}
+
 async function conCloudflare(env, sistema, messaggi, formatoJson) {
   if (!env.AI) return null;
   for (const modello of CF_MODELLI) {
@@ -137,7 +157,8 @@ async function conCloudflare(env, sistema, messaggi, formatoJson) {
 }
 
 async function pensa(env, sistema, messaggi, formatoJson = false) {
-  return (await conGroq(env, sistema, messaggi, formatoJson)) || (await conGemini(env, sistema, messaggi, formatoJson)) || (await conCloudflare(env, sistema, messaggi, formatoJson));
+  return (await conGroq(env, sistema, messaggi, formatoJson)) || (await conGemini(env, sistema, messaggi, formatoJson))
+    || (await conGithub(env, sistema, messaggi, formatoJson)) || (await conCloudflare(env, sistema, messaggi, formatoJson));
 }
 
 function estraiJson(testo) {
@@ -532,7 +553,7 @@ export default {
 
     try {
       if (via === "/api/stato") return json({ servizi: [
-        { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY },
+        { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }] });
       if (via === "/api/chat" && request.method === "POST") return chat(env, corpo);
       if (via === "/api/appunti") return json({ appunti: (await leggi(env, "appunti", [])).slice(-200) });

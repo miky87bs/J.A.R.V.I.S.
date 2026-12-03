@@ -10,7 +10,7 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Nucleo animato** stile film che cambia colore quando ascolta, pensa e parla.
 - **Chat e voce**: scrivi, oppure premi *Parla*. Con *Ascolto* attivo basta dire «Jarvis…» seguito dalla domanda
   (microfono: Chrome, Edge o Safari).
-- **Cervello a più motori, tutti gratuiti**: prova Groq, poi Gemini, poi l'intelligenza artificiale di Cloudflare.
+- **Cervello a più motori, tutti gratuiti**: prova Groq, poi Gemini, poi GitHub Models, poi l'intelligenza artificiale di Cloudflare.
 - **Appunti**: «Appunta: chiamare il commercialista» e poi «Cosa ho scritto sul commercialista?».
 - **Protetto da password**: solo tu puoi usarlo, anche se il sito è su internet.
 
@@ -73,6 +73,7 @@ Aggiungile come **Secret** nello stesso punto:
 |---|---|
 | `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) |
 | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| `GITHUB_MODELS_TOKEN` | GitHub → Settings → Developer settings → Fine-grained tokens, con il solo permesso **Models: Read** |
 
 ### 5. Come ti chiama Jarvis
 Su GitHub apri `wrangler.jsonc`, premi la matita ✏️, scrivi il tuo nome in `"NOME": ""` (e se vuoi cambia `"TITOLO"`),
