@@ -1,7 +1,7 @@
 {
   // Configurazione di J.A.R.V.I.S. su Cloudflare Workers (piano gratuito).
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "jarvis",
+  "name": "j-a-r-v-i-s",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
