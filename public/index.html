@@ -49,6 +49,7 @@ nav{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .sc{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto 44px;gap:6px;align-items:center;margin-bottom:6px}.sc .campo{padding:8px;font-size:16px}
 @media (max-width:600px){.sc{grid-template-columns:1fr 1fr}.sc>*:nth-child(-n+2){grid-column:1/-1}}
 .esegui{margin-top:8px;min-height:40px;font-size:11px}
+#agListe label.row{display:flex;font:500 17px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:10px}
 .panel{background:var(--panel);border:1px solid var(--dim);border-radius:3px 14px 3px 14px;padding:12px 14px;backdrop-filter:blur(6px);position:relative;overflow:hidden}
 .panel::before{content:"";position:absolute;left:0;top:0;width:34px;height:2px;background:var(--c1);box-shadow:0 0 8px var(--c1)}
 .panel h2{margin:0 0 8px;font:600 11px Orbitron,sans-serif;letter-spacing:.2em;color:var(--c2)}
@@ -177,7 +178,7 @@ textarea.campo{min-height:90px;resize:vertical}
   .corpo{grid-template-columns:minmax(0,1fr)}
   #azienda{overflow-y:auto}
   #azienda .scheda{height:auto;display:block}
-  #torre{overflow:visible;order:3}#lato{display:contents}#pProgetto{order:1}#pProposte{order:2}#pDomande{order:2}#pVerbale{order:4}.corpo{gap:12px}
+  #torre{overflow:visible;order:3}#lato{display:contents}#pProgetto{order:1}#pProposte{order:2}#pDomande{order:2}#pRiunione{order:4}#pVerbale{order:4}.corpo{gap:12px}
 }
 @media (max-width:900px){
   .hud{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom))}
@@ -194,7 +195,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriCollegamenti">Collegamenti</button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriCollegamenti">Collegamenti</button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <aside id="sx">
     <section class="panel"><div id="clock">--:--</div><div id="date"></div></section>
@@ -230,6 +231,9 @@ textarea.campo{min-height:90px;resize:vertical}
         <section class="panel" id="pProgetto"></section>
         <section class="panel" id="pProposte" hidden><h2>Proposte di Jarvis</h2><div id="proposte" style="display:grid;gap:10px"></div></section>
         <section class="panel" id="pDomande" hidden><h2>Domande per lei</h2><div id="domande" style="display:grid;gap:10px"></div></section>
+        <section class="panel" id="pRiunione"><h2>Parla con la squadra</h2>
+          <form id="riuF" style="display:grid;gap:8px"><textarea class="campo" id="riuTesto" maxlength="2000" placeholder="Entri in sala riunioni: scriva una domanda o un'idea, Jarvis chiama gli agenti giusti." style="min-height:70px"></textarea><button class="pieno" type="submit">Entra in sala riunioni</button><p class="avviso" id="riuInfo"></p></form>
+          <div id="riuRisposte" style="display:grid;gap:6px;margin-top:8px"></div></section>
         <section class="panel" id="pVerbale"><h2>Verbale</h2><div id="verbale"><p class="vuoto">Qui comparirà tutto ciò che si dice in sala riunioni.</p></div></section>
       </div>
     </div>
@@ -271,6 +275,28 @@ textarea.campo{min-height:90px;resize:vertical}
       <button type="button" class="pieno" id="provaVoce">Ascolta</button>
       <p class="vuoto">La voce naturale usa la chiave Gemini; senza, Jarvis parla con la voce del browser.</p>
     </section>
+  </div>
+</div>
+
+<div class="velo" id="agenda" role="dialog" aria-modal="true" aria-labelledby="agT">
+  <div class="scheda" style="max-width:900px">
+    <div class="testa"><div><h2 id="agT">AGENDA</h2><p>Promemoria, briefing, liste, sentinelle, incarichi ricorrenti e documenti. Si gestisce anche a voce: «ricordami alle 18 di…», «aggiungi il latte alla spesa», «avvisami se…».</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div style="display:grid;gap:14px">
+      <section class="panel"><h2>Briefing</h2>
+        <div id="agBriefing" style="display:grid;gap:8px"></div>
+        <label style="margin-top:8px">Notizie che le interessano (separate da virgole)<input class="campo" id="agInteressi" maxlength="300" placeholder="Es. Inter, intelligenza artificiale, Brescia"></label>
+        <div class="fila" style="margin-top:8px"><button type="button" class="pieno" id="agSalvaBriefing">Salva</button><button type="button" id="agBriefingOra">Fammi il briefing adesso</button></div><p class="avviso" id="agBrInfo"></p></section>
+      <section class="panel"><h2>Promemoria</h2><div id="agPromemoria"></div>
+        <form id="agNuovoProm" class="fila" style="margin-top:8px"><input class="campo" id="agPromTesto" maxlength="300" placeholder="Es. ricordami domani alle 9 di chiamare il dentista" style="flex:1 1 260px"><button class="pieno" type="submit">Aggiungi</button></form><p class="avviso" id="agPrInfo"></p></section>
+      <section class="panel"><h2>Liste</h2><div id="agListe"></div>
+        <form id="agNuovaVoce" class="fila" style="margin-top:8px"><input class="campo" id="agVoce" maxlength="200" placeholder="Es. aggiungi latte e pane alla spesa" style="flex:1 1 260px"><button class="pieno" type="submit">Aggiungi</button></form></section>
+      <section class="panel"><h2>Sentinelle</h2><p class="vuoto">Jarvis controlla due volte al giorno su internet e la avvisa quando succede. Esempio: «avvisami se il volo Milano–Lisbona di maggio scende sotto i 100 euro».</p><div id="agSentinelle"></div>
+        <form id="agNuovaSent" class="fila" style="margin-top:8px"><input class="campo" id="agSentTesto" maxlength="300" placeholder="Avvisami se…" style="flex:1 1 260px"><button class="pieno" type="submit">Aggiungi</button></form><p class="avviso" id="agSeInfo"></p></section>
+      <section class="panel"><h2>Incarichi ricorrenti dell'Azienda</h2><p class="vuoto">Esempio: «ogni lunedì alle 8 Rocco aggiorna il mio programma di allenamento».</p><div id="agRicorrenti"></div>
+        <form id="agNuovoRic" class="fila" style="margin-top:8px"><input class="campo" id="agRicTesto" maxlength="400" placeholder="Ogni … l'Azienda…" style="flex:1 1 260px"><button class="pieno" type="submit">Aggiungi</button></form><p class="avviso" id="agRiInfo"></p></section>
+      <section class="panel"><h2>Documenti</h2><p class="vuoto">PDF, foto di scontrini, bollette, contratti, manuali: Jarvis li legge e poi risponde alle domande («quando scade il contratto?»). Può anche mandarli da Telegram.</p><div id="agDocumenti"></div>
+        <div class="fila" style="margin-top:8px"><label class="pieno" style="display:inline-grid;place-items:center;min-height:44px;padding:0 16px;border:1px solid var(--c1);border-radius:3px 10px 3px 10px;background:rgba(46,168,255,.18);color:var(--c1);cursor:pointer">Carica PDF o foto<input type="file" id="agFile" accept="application/pdf,image/*" hidden></label></div><p class="avviso" id="agDoInfo"></p></section>
+    </div>
   </div>
 </div>
 
@@ -334,7 +360,7 @@ textarea.campo{min-height:90px;resize:vertical}
 {
 // ===== Impostazioni facili da cambiare =====
 const VELOCITA_VOCE = 1.0, TONO_VOCE = 0.85;
-const SUGGERIMENTI = ['Nuovo incarico: organizzami un weekend a Lisbona','Ricorda che sono vegetariano','Cosa sai di me?','Presentati, Jarvis'];
+const SUGGERIMENTI = ['Fammi il briefing','Ricordami tra 10 minuti di bere','Aggiungi latte e pane alla spesa','Nuovo incarico: organizzami un weekend a Lisbona'];
 const ALTEZZA_PIANO = 124;
 // ===========================================
 
@@ -411,8 +437,10 @@ async function meteo(lat, lon){
     $('meteoT').textContent = Math.round(c.temperature_2m)+'°'; $('meteoD').textContent = METEO[c.weather_code] || 'Variabile';
     $('meteoX').textContent = 'Min '+Math.round(g.temperature_2m_min[0])+'° · Max '+Math.round(g.temperature_2m_max[0])+'° · Pioggia '+(g.precipitation_probability_max[0] ?? '—')+'%';
   } catch(_) { $('meteoD').textContent = 'Meteo non disponibile'; } }
-if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => meteo(p.coords.latitude.toFixed(2), p.coords.longitude.toFixed(2)), () => meteo(45.46, 9.19), {timeout: 8000});
+let posizione = null;
+if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { posizione = {lat: p.coords.latitude, lon: p.coords.longitude}; meteo(posizione.lat.toFixed(2), posizione.lon.toFixed(2)); inviaPosizione(); }, () => meteo(45.46, 9.19), {timeout: 8000});
 else meteo(45.46, 9.19);
+function inviaPosizione(){ if (posizione && chiave) api('agenda/posizione', posizione).catch(() => {}); }
 
 // ===== Collegamento al cervello =====
 async function api(percorso, corpo){
@@ -429,7 +457,7 @@ async function avvio(){
     const box = $('servizi'); box.replaceChildren();
     s.servizi.forEach(x => { const r = document.createElement('div'); r.className = 'row';
       r.innerHTML = '<i class="dot'+(x.ok?'':' off')+'"></i><span></span><span class="s">'+(x.ok?'attivo':'spento')+'</span>'; r.children[1].textContent = x.nome; box.append(r); });
-    AZ = await api('azienda'); costruisciPalazzo(); caricaStoria('jarvis');
+    AZ = await api('azienda'); costruisciPalazzo(); caricaStoria('jarvis'); inviaPosizione(); controllaAvvisi();
     await riprendi();
   } catch(e){ if (e.message !== 'accesso') messaggio('jarvis', 'SISTEMA', e.message); }
 }
@@ -681,7 +709,7 @@ function bersaglio(id, luogo){
   if (luogo === 'riunione') return postoTavolo(id);
   if (luogo === 'titolare'){ const presenti = Object.entries(omini).filter(([k, v]) => v.luogo === 'titolare' && k !== 'titolare' && k !== id).length;
     return {x: Math.min(larghezza()*.5 + 40 + presenti*46, larghezza() - 120), y: yOmino('titolare')}; }
-  if (id === 'titolare') return {x: larghezza()*.5 - 28, y: yOmino('titolare')};
+  if (id === 'titolare' && luogo !== 'riunione') return {x: larghezza()*.5 - 28, y: yOmino('titolare')};
   if (id === 'jarvis') return {x: larghezza()*.5 - 28, y: yOmino('direzione')};
   return {x: (scrivanie(o.casa)[id] ?? 40) - 28, y: yOmino(o.casa)};
 }
@@ -964,6 +992,83 @@ async function apriArchivio(){
 }
 function alertino(el, t){ const p = document.createElement('p'); p.className = 'avviso'; p.textContent = t; el.append(p); }
 $('apriArchivio').onclick = apriArchivio;
+
+// ===== Agenda =====
+const GIORNI_SETT = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
+let AG = null;
+async function apriAgenda(){ apri('agenda'); await caricaAgenda(); }
+async function caricaAgenda(){ try { AG = await api('agenda'); } catch(e){ $('agBrInfo').textContent = e.message; return; } disegnaAgenda(); }
+function disegnaAgenda(){
+  const b = AG.briefing, box = $('agBriefing'); box.replaceChildren();
+  [['mattina','Briefing del mattino'],['sera','Riepilogo della sera'],['settimana','Riepilogo della settimana']].forEach(([k, nome]) => {
+    const r = document.createElement('div'); r.className = 'fila'; r.dataset.tipo = k;
+    r.innerHTML = '<label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px;flex:1 1 200px"><input type="checkbox" style="width:22px;height:22px;accent-color:var(--c1)"> <span></span></label>' +
+      (k === 'settimana' ? '<select class="campo" style="width:auto">' + GIORNI_SETT.map((g, i) => '<option value="'+i+'">'+g+'</option>').join('') + '</select>' : '') + '<input class="campo" type="time" style="width:auto">';
+    r.querySelector('span').textContent = nome; r.querySelector('input[type=checkbox]').checked = !!b[k].attivo; r.querySelector('input[type=time]').value = b[k].ora;
+    if (k === 'settimana') r.querySelector('select').value = b[k].giorno; box.append(r); });
+  $('agInteressi').value = (b.interessi || []).join(', ');
+  const riga2 = (testo, sotto, azioni) => riga(testo, sotto, azioni);
+  const elimina = id => b2 => conferma(b2, async () => { AG = {...AG, ...(await api('agenda/elimina', {eid: id}))}; disegnaAgenda(); });
+  const pr = $('agPromemoria'); pr.replaceChildren(); const prom = AG.promemoria.filter(p => !p.fatto).sort((x, y) => x.quando - y.quando);
+  if (!prom.length) pr.innerHTML = '<p class="vuoto">Nessun promemoria.</p>';
+  prom.forEach(p => pr.append(riga2(p.testo, new Date(p.quando).toLocaleString('it-IT', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + (p.ripeti ? (p.ripeti === 'giorno' ? ' · ogni giorno' : ' · ogni settimana') : ''), [['Togli', elimina(p.id), 'rosso']])));
+  const li = $('agListe'); li.replaceChildren(); const nomi = Object.keys(AG.liste || {});
+  if (!nomi.length) li.innerHTML = '<p class="vuoto">Nessuna lista. Provi: «aggiungi latte e pane alla spesa».</p>';
+  nomi.forEach(n => { const h = document.createElement('h3'); h.className = 'pill'; h.style.cssText = 'display:inline-block;margin:10px 0 4px;color:var(--c2)'; h.textContent = n.toUpperCase(); li.append(h);
+    AG.liste[n].forEach(v => { const r = document.createElement('label'); r.className = 'row'; r.style.cursor = 'pointer';
+      r.innerHTML = '<input type="checkbox" style="width:22px;height:22px;accent-color:var(--c1)"><span></span>'; r.querySelector('input').checked = v.fatto; const t = r.querySelector('span'); t.textContent = v.testo; if (v.fatto) t.style.cssText = 'text-decoration:line-through;opacity:.55';
+      r.querySelector('input').onchange = async () => { AG.liste = (await api('liste', {spunta: {lista: n, id: v.id}})).liste; disegnaAgenda(); }; li.append(r); });
+    if (AG.liste[n].some(v => v.fatto)){ const b2 = document.createElement('button'); b2.type = 'button'; b2.textContent = 'Togli le cose fatte'; b2.style.marginTop = '6px';
+      b2.onclick = async () => { AG.liste = (await api('liste', {op: {azione: 'togli', lista: n, voci: AG.liste[n].filter(v => v.fatto).map(v => v.testo)}})).liste; disegnaAgenda(); }; li.append(b2); } });
+  const se = $('agSentinelle'); se.replaceChildren();
+  AG.sentinelle.forEach(x => se.append(riga2(x.descrizione + (x.esito ? ' — ' + x.esito : ''), x.attiva ? 'attiva' : 'avverata', [['Togli', elimina(x.id), 'rosso']])));
+  const ri = $('agRicorrenti'); ri.replaceChildren();
+  AG.ricorrenti.forEach(x => ri.append(riga2(x.richiesta, (x.giorni.length === 7 ? 'ogni giorno' : x.giorni.map(g => GIORNI_SETT[g]).join(', ')) + ' alle ' + x.ora, [['Togli', elimina(x.id), 'rosso']])));
+  const dc = $('agDocumenti'); dc.replaceChildren();
+  (AG.documenti || []).forEach(d => dc.append(riga2(d.nome + ' — ' + d.riassunto, d.data, [['Togli', b2 => conferma(b2, async () => { await api('documenti/elimina', {did: d.id}); caricaAgenda(); }), 'rosso']])));
+}
+$('agSalvaBriefing').onclick = async () => { const b = {}; document.querySelectorAll('#agBriefing [data-tipo]').forEach(r => { const k = r.dataset.tipo;
+    b[k] = {attivo: r.querySelector('input[type=checkbox]').checked, ora: r.querySelector('input[type=time]').value}; if (k === 'settimana') b[k].giorno = Number(r.querySelector('select').value); });
+  b.interessi = $('agInteressi').value.split(',').map(x => x.trim()).filter(Boolean);
+  try { AG = {...AG, ...(await api('agenda/briefing', {briefing: b}))}; $('agBrInfo').textContent = 'Salvato.'; } catch(e){ $('agBrInfo').textContent = e.message; } };
+$('agBriefingOra').onclick = async () => { $('agBrInfo').textContent = 'Jarvis prepara il briefing…';
+  try { const r = await api('agenda/briefing-ora', {}); $('agBrInfo').textContent = ''; chiudi('agenda'); messaggio('x', 'JARVIS', r.testo); parla(r.testo); } catch(e){ $('agBrInfo').textContent = e.message; } };
+async function comandoAgenda(campo, info, e){ e.preventDefault(); const t = $(campo).value.trim(); if (!t) return; $(info).textContent = 'Un attimo…';
+  try { const d = await api('chat', {messaggio: t}); $(info).textContent = d.risposta; $(campo).value = ''; caricaAgenda(); } catch(err){ $(info).textContent = err.message; } }
+$('agNuovoProm').onsubmit = e => comandoAgenda('agPromTesto', 'agPrInfo', e);
+$('agNuovaSent').onsubmit = e => { const c = $('agSentTesto'); if (c.value && !/^avvisami/i.test(c.value.trim())) c.value = 'Avvisami se ' + c.value.trim(); comandoAgenda('agSentTesto', 'agSeInfo', e); };
+$('agNuovoRic').onsubmit = e => { const c = $('agRicTesto'); if (c.value && !/azienda|incarico/i.test(c.value)) c.value = c.value.trim() + ' (incarico per l\'Azienda)'; comandoAgenda('agRicTesto', 'agRiInfo', e); };
+$('agNuovaVoce').onsubmit = e => { const c = $('agVoce'); if (c.value && !/lista|spesa|da fare|regali/i.test(c.value)) c.value = 'aggiungi ' + c.value.trim() + ' alla lista della spesa'; comandoAgenda('agVoce', 'agPrInfo', e); };
+$('agFile').onchange = async () => { const f = $('agFile').files[0]; if (!f) return;
+  if (f.size > 15e6){ $('agDoInfo').textContent = 'Il file è troppo grande: il massimo è 15 MB.'; return; }
+  $('agDoInfo').textContent = 'Jarvis sta leggendo «' + f.name + '»…';
+  const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(f); });
+  try { const d = await api('documenti', {nome: f.name, tipo: f.type || 'application/pdf', dati: b64}); $('agDoInfo').textContent = 'Letto: ' + d.documento.riassunto; caricaAgenda(); }
+  catch(e){ $('agDoInfo').textContent = e.message; } $('agFile').value = ''; };
+$('apriAgenda').onclick = apriAgenda;
+
+// avvisi (promemoria, briefing, sentinelle): se la pagina è aperta Jarvis li dice ad alta voce
+let ultimoAvviso = 0; try { ultimoAvviso = Number(localStorage.getItem('jarvis_avviso') || 0); } catch(_) {}
+async function controllaAvvisi(){
+  if (!chiave) return;
+  try { const a = (await api('agenda/avvisi?dopo=' + ultimoAvviso)).avvisi || [];
+    if (!ultimoAvviso){ ultimoAvviso = a.length ? a[a.length-1].id : Date.now(); }        // prima apertura: non ripeto gli avvisi vecchi
+    else for (const x of a){ ultimoAvviso = x.id; messaggio('x', 'JARVIS', x.testo); parla(x.testo.replace(/^\S+\s/, '')); }
+    try { localStorage.setItem('jarvis_avviso', ultimoAvviso); } catch(_) {} } catch(_) {}
+}
+setInterval(() => { if (!document.hidden) controllaAvvisi(); }, 30000);
+
+// ===== Riunione con la squadra =====
+$('riuF').onsubmit = async e => { e.preventDefault(); const t = $('riuTesto').value.trim(); if (!t) return; const b = $('riuF').querySelector('button');
+  b.disabled = true; $('riuInfo').textContent = 'Jarvis chiama la squadra in sala riunioni…';
+  try { const d = await api('azienda/riunione', {messaggio: t}); $('riuTesto').value = ''; $('riuInfo').textContent = '';
+    const box = $('riuRisposte'); box.replaceChildren();
+    const io = document.createElement('div'); io.className = 'voce'; io.style.setProperty('--col', '#ffd166'); io.innerHTML = '<small>LEI</small>'; io.append(document.createTextNode(t)); box.append(io);
+    d.interventi.forEach(x => { const v = document.createElement('div'); v.className = 'voce'; const a = AZ.agenti.find(y => y.id === x.chi);
+      v.style.setProperty('--col', a ? coloreTeam(a.team) : '#7ee8fa'); const sm = document.createElement('small'); sm.textContent = (d.nomi[x.chi] || 'Jarvis').toUpperCase(); v.append(sm, document.createTextNode(x.testo)); box.append(v); });
+    const chi = ['titolare', 'jarvis', ...d.interventi.map(x => x.chi).filter(id => id !== 'jarvis')];
+    await recita([{t: 'vai', chi, dove: 'riunione'}, ...d.interventi.map(x => ({t: 'dice', chi: x.chi, testo: x.testo})), {t: 'vai', chi, dove: 'scrivania'}]);
+  } catch(err){ $('riuInfo').textContent = err.message; } b.disabled = false; };
 
 // ===== Collegamenti =====
 const etichetta = (el, ok, si, no) => { el.textContent = ok ? si : no; el.style.color = ok ? 'var(--ok)' : 'var(--warn)'; };

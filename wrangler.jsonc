@@ -18,5 +18,7 @@
     "NOME": "",
     "TITOLO": "signore"
   },
+  // l'orologio: ogni minuto Jarvis controlla promemoria, briefing, sentinelle e incarichi ricorrenti
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }
 }

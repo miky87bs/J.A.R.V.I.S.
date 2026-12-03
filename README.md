@@ -24,6 +24,19 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Voce**: con la chiave Gemini Jarvis parla con una voce naturale: dal tasto *Voce* scegli tra 6 timbri e attivi l'effetto olografico (default con la variabile `VOCE_GEMINI`,
   per esempio `Algieba` o `Charon`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
 
+## Agenda (tasto *Agenda*)
+
+Tutto si fa anche a voce o da Telegram:
+- **Promemoria**: «ricordami alle 18 di chiamare la mamma», «ricordami ogni lunedì alle 9 di…». Arrivano su Telegram e, se la pagina è aperta, Jarvis li dice ad alta voce.
+- **Briefing**: del mattino (attivo alle 7:30), della sera e della settimana, con meteo, impegni, email importanti, promemoria, Azienda e notizie sui temi che scegli. «Fammi il briefing» lo prepara subito.
+- **Liste**: «aggiungi latte e pane alla spesa», «leggimi la lista della spesa», con le spunte nella pagina.
+- **Sentinelle**: «avvisami se il volo per Lisbona scende sotto i 100 euro»: due controlli al giorno su internet, avviso quando succede.
+- **Incarichi ricorrenti**: «ogni lunedì alle 8 Rocco aggiorna il mio programma di allenamento».
+- **Documenti e foto**: carichi un PDF o una foto (anche da Telegram) e poi chiedi «quando scade il contratto?». Una foto con una domanda riceve una risposta; con «archivia» viene salvata.
+
+Un orologio di Cloudflare (cron ogni minuto, gratuito) sveglia Jarvis per promemoria, briefing, sentinelle e incarichi ricorrenti.
+Nell'Azienda c'è anche **Parla con la squadra**: entri in sala riunioni e Jarvis chiama gli agenti giusti.
+
 ## Collegamenti (tasto *Collegamenti*, tutti gratuiti)
 
 | Collegamento | Cosa fa | Cosa serve su Cloudflare |
@@ -129,6 +142,7 @@ sostituire i file indicati.
 | `src/worker.js` | il cervello: password, motori AI, chat e il Regista che porta avanti gli incarichi |
 | `src/pdf.js` | crea la relazione in PDF |
 | `src/collegamenti.js` | ricerca web, Google, Shelly, Telegram |
+| `src/agenda.js` | promemoria, briefing, liste, sentinelle, incarichi ricorrenti, documenti |
 | `public/google/Codice.gs` | lo script da incollare su script.google.com |
 | `src/azienda.js` | l'organigramma di partenza: team, agenti e le loro istruzioni |
 | `wrangler.jsonc` | la configurazione per Cloudflare |
