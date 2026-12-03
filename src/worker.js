@@ -871,8 +871,11 @@ async function eliminaAgente(env, id) {
 // ============================================================================================= VOCE ===
 // La voce di Jarvis: sintesi vocale di Gemini (gratuita con la stessa chiave), restituita come file WAV.
 const VOCI_MODELLI = ["gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"];
-const REGIA_VOCE = "# AUDIO PROFILE: Jarvis\nA refined digital butler.\n\n### DIRECTOR'S NOTES\nLanguage: Italian. Accent: refined, subtle British. " +
-  "Style: calm, precise, with dry understated wit. Pace: natural conversational pace, not slowly.\n" +
+const VOCI_JARVIS = ["Alnilam", "Charon", "Iapetus", "Algieba", "Gacrux", "Orus"];
+const REGIA_VOCE = "# AUDIO PROFILE: J.A.R.V.I.S.\nAn artificial intelligence that runs a private mansion: a refined digital butler, loyal and unflappable.\n\n" +
+  "### DIRECTOR'S NOTES\nLanguage: Italian, flawless diction. Accent: a light, elegant British accent. " +
+  "Voice: low, smooth, velvety, close to the microphone. Style: calm, composed, precise, quietly confident, with dry understated wit; " +
+  "warm but never emotional, never theatrical. Pace: measured and fluid, with short elegant pauses at commas.\n" +
   "Speak only the text after the TRANSCRIPT heading. Never read these notes aloud.\n\n#### TRANSCRIPT\n";
 
 function inWav(pcm, frequenza) {
@@ -883,10 +886,10 @@ function inWav(pcm, frequenza) {
   const out = new Uint8Array(44 + pcm.length); out.set(new Uint8Array(h.buffer)); out.set(pcm, 44); return out;
 }
 
-async function voce(env, testo, ctx) {
+async function voce(env, testo, ctx, scelta) {
   testo = pulisci(testo, 700).replace(/[*#_`>|]/g, "").trim();
   if (!testo || !env.GEMINI_API_KEY) return json({ errore: "Voce non disponibile." }, 503);
-  const nome = env.VOCE_GEMINI || "Alnilam";
+  const nome = VOCI_JARVIS.includes(scelta) ? scelta : (env.VOCE_GEMINI || "Alnilam");
   const impronta = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nome + "|" + testo)))].map(b => b.toString(16).padStart(2, "0")).join("");
   const chiave = new Request("https://voce.jarvis/" + impronta), cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const c = await cache.match(chiave); if (c) return c; }        // frasi già dette: audio pronto, nessuna chiamata
@@ -929,7 +932,7 @@ export default {
         { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY }] });
       if (via === "/api/chat" && request.method === "POST") return chat(env, corpo, ctx);
-      if (via === "/api/voce" && request.method === "POST") return voce(env, corpo.testo, ctx);
+      if (via === "/api/voce" && request.method === "POST") return voce(env, corpo.testo, ctx, corpo.voce);
       if (via === "/api/chat/storia") return alRegista(env, "/chat" + url.search);
       if (via === "/api/chat/cancella" && request.method === "POST") return alRegista(env, "/chat/cancella", corpo);
       if (via === "/api/memoria") return alRegista(env, "/memoria");

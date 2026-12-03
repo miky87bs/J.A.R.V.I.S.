@@ -184,7 +184,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <aside id="sx">
     <section class="panel"><div id="clock">--:--</div><div id="date"></div></section>
@@ -249,6 +249,18 @@ textarea.campo{min-height:90px;resize:vertical}
   <div class="scheda" style="max-width:860px">
     <div class="testa"><div><h2 id="arT">ARCHIVIO</h2><p>Ogni incarico con la sua richiesta e la relazione in PDF.</p></div><button type="button" data-chiudi>Chiudi</button></div>
     <div id="arLista"></div>
+  </div>
+</div>
+
+<div class="velo" id="voce" role="dialog" aria-modal="true" aria-labelledby="voT">
+  <div class="scheda" style="max-width:560px">
+    <div class="testa"><div><h2 id="voT">VOCE</h2><p>Scelga il timbro di Jarvis e lo ascolti.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <section class="panel" style="display:grid;gap:12px">
+      <div id="sceltaVoce" style="display:grid;gap:8px" role="radiogroup" aria-label="Timbro"></div>
+      <label class="fila" style="font:500 17px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:10px"><input type="checkbox" id="effettoVoce" style="width:22px;height:22px;accent-color:var(--c1)"> Effetto olografico (leggero riverbero digitale)</label>
+      <button type="button" class="pieno" id="provaVoce">Ascolta</button>
+      <p class="vuoto">La voce naturale usa la chiave Gemini; senza, Jarvis parla con la voce del browser.</p>
+    </section>
   </div>
 </div>
 
@@ -386,6 +398,17 @@ if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 let dopoParlato = null;
 // Due voci: quella di Jarvis (Gemini, naturale, generata sul server) e, di riserva, quella del browser.
 let vocePagina = null, turnoVoce = 0, voceGemini = true;
+const VOCI = {Alnilam:'Alnilam · deciso', Charon:'Charon · pacato', Iapetus:'Iapetus · nitido', Algieba:'Algieba · vellutato', Gacrux:'Gacrux · maturo', Orus:'Orus · fermo'};
+const IMPOSTAZIONI = (() => { try { return Object.assign({voce: 'Algieba', effetto: true}, JSON.parse(localStorage.getItem('jarvis_voce') || '{}')); } catch(_) { return {voce: 'Algieba', effetto: true}; } })();
+const salvaImpostazioni = () => { try { localStorage.setItem('jarvis_voce', JSON.stringify(IMPOSTAZIONI)); } catch(_) {} };
+function disegnaVoci(){ $('sceltaVoce').replaceChildren(...Object.entries(VOCI).map(([k, v]) => { const b = document.createElement('button'); b.type = 'button';
+  b.textContent = v; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === IMPOSTAZIONI.voce); b.className = k === IMPOSTAZIONI.voce ? 'pieno' : '';
+  b.style.textAlign = 'left'; b.onclick = () => { IMPOSTAZIONI.voce = k; salvaImpostazioni(); disegnaVoci(); provaVoce(); }; return b; })); }
+disegnaVoci(); $('effettoVoce').checked = IMPOSTAZIONI.effetto;
+$('apriVoce').onclick = () => apri('voce');
+$('effettoVoce').onchange = () => { IMPOSTAZIONI.effetto = $('effettoVoce').checked; salvaImpostazioni(); if (vocePagina) preparaEffetto(vocePagina); provaVoce(); };
+function provaVoce(){ voceGemini = true; parla(saluto() + ', ' + chiamata() + '. Sono Jarvis: tutti i sistemi sono operativi e pronti ai suoi ordini.'); }
+$('provaVoce').onclick = provaVoce;
 const SILENZIO = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
 function pezziVoce(t){                                    // frasi raggruppate in pezzi brevi: il primo arriva prima
   const frasi = t.replace(/[*#_`>|]/g, '').replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*\s*/g) || [t], out = [];
@@ -394,11 +417,37 @@ function pezziVoce(t){                                    // frasi raggruppate i
   if (cur.trim()) out.push(cur.trim()); return out;
 }
 async function audioDi(testo){
-  const r = await fetch('/api/voce', {method: 'POST', headers: {'content-type': 'application/json', 'x-jarvis-chiave': chiave}, body: JSON.stringify({testo})});
+  const r = await fetch('/api/voce', {method: 'POST', headers: {'content-type': 'application/json', 'x-jarvis-chiave': chiave}, body: JSON.stringify({testo, voce: IMPOSTAZIONI.voce})});
   if (!r.ok) throw new Error('voce'); return URL.createObjectURL(await r.blob());
+}
+// effetto "olografico": la voce passa per filtri leggeri, un'eco metallica cortissima e un velo di riverbero
+let AC = null, catena = null;
+function preparaEffetto(a){
+  try {
+    if (!AC){ const C = window.AudioContext || window.webkitAudioContext; if (!C) return false; AC = new C(); }
+    if (!catena){
+      const sorgente = AC.createMediaElementSource(a), secco = AC.createGain(), bagnato = AC.createGain(), uscita = AC.createGain();
+      const alti = AC.createBiquadFilter(); alti.type = 'highpass'; alti.frequency.value = 110;
+      const presenza = AC.createBiquadFilter(); presenza.type = 'peaking'; presenza.frequency.value = 3200; presenza.Q.value = 1; presenza.gain.value = 4;
+      const corpo = AC.createBiquadFilter(); corpo.type = 'lowshelf'; corpo.frequency.value = 220; corpo.gain.value = 3;
+      const eco = AC.createDelay(); eco.delayTime.value = 0.012; const ritorno = AC.createGain(); ritorno.gain.value = 0.35;
+      const riverbero = AC.createConvolver(), n = AC.sampleRate * 0.6, b = AC.createBuffer(2, n, AC.sampleRate);
+      for (let c = 0; c < 2; c++){ const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/n, 3.2); }
+      riverbero.buffer = b;
+      const comp = AC.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 3;
+      sorgente.connect(alti); alti.connect(corpo); corpo.connect(presenza);
+      presenza.connect(secco); presenza.connect(eco); eco.connect(ritorno); ritorno.connect(eco); ritorno.connect(bagnato); presenza.connect(riverbero); riverbero.connect(bagnato);
+      secco.connect(comp); bagnato.connect(comp); comp.connect(uscita); uscita.connect(AC.destination);
+      catena = {secco, bagnato};
+    }
+    catena.secco.gain.value = 1; catena.bagnato.gain.value = IMPOSTAZIONI.effetto ? 0.22 : 0;
+    if (AC.state === 'suspended') AC.resume();
+    return true;
+  } catch(_) { return false; }
 }
 function suona(url, mio){ return new Promise(ok => {
   const a = vocePagina || (vocePagina = new Audio()); a.src = url;
+  if (IMPOSTAZIONI.effetto || catena) preparaEffetto(a);
   const fine = v => { a.onended = a.onerror = null; URL.revokeObjectURL(url); ok(v); };
   a.onended = () => fine(true); a.onerror = () => fine(false);
   a.play().then(() => { if (mio === turnoVoce) imposta('parla'); }).catch(() => fine(false)); }); }
@@ -441,7 +490,7 @@ function voceBrowser(testo, mio, fine){
 }
 // iPhone e iPad sbloccano l'audio solo dopo un tocco: lo "accendo" al primo tocco, in silenzio
 addEventListener('pointerdown', function sblocca(){ removeEventListener('pointerdown', sblocca);
-  try { vocePagina = vocePagina || new Audio(); vocePagina.src = SILENZIO; vocePagina.play().catch(() => {}); } catch(_) {}
+  try { vocePagina = vocePagina || new Audio(); vocePagina.src = SILENZIO; vocePagina.play().catch(() => {}); if (IMPOSTAZIONI.effetto) preparaEffetto(vocePagina); } catch(_) {}
   try { if ('speechSynthesis' in window){ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } } catch(_) {} });
 
 // ===== Chat della plancia =====
