@@ -1,1 +1,102 @@
-# J.A.R.V.I.S.
+# J.A.R.V.I.S. – il mio assistente personale
+
+Un assistente personale in italiano ispirato al maggiordomo digitale dei film, **gratuito** e **senza niente da installare**:
+vive su Cloudflare e si apre da qualsiasi browser, sul computer o sul telefono.
+
+Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di agenti specializzati, guidata da Jarvis come CEO.
+
+## Cosa sa fare
+
+- **Nucleo animato** stile film che cambia colore quando ascolta, pensa e parla.
+- **Chat e voce**: scrivi, oppure premi *Parla*. Con *Ascolto* attivo basta dire «Jarvis…» seguito dalla domanda
+  (microfono: Chrome, Edge o Safari).
+- **Cervello a più motori, tutti gratuiti**: prova Groq, poi Gemini, poi l'intelligenza artificiale di Cloudflare.
+- **Appunti**: «Appunta: chiamare il commercialista» e poi «Cosa ho scritto sul commercialista?».
+- **Protetto da password**: solo tu puoi usarlo, anche se il sito è su internet.
+
+## L'Azienda
+
+La torre, dall'alto in basso:
+
+| Piano | Chi c'è |
+|---|---|
+| Attico | tu, il titolare |
+| Direzione | Jarvis, il CEO |
+| Sala riunioni | dove la squadra si incontra |
+| Life team | Aurora (capo), Nina nutrizionista, Rocco personal trainer, Carla career coach, Leo life coach, Sofia psicologa |
+| Job team | Victor (capo), Diana data analyst Power BI e DAX, Ettore data engineer, Paola project manager |
+| Travel team | Marco (capo), Alì voli, Ivo hotel, Greta programma, Bruno ristoranti, Lia attrazioni |
+| Piano terra | l'Archivio |
+
+**Come funziona un incarico**
+1. Lo dai a Jarvis: dal pannello dell'Azienda, oppure in chat con «Nuovo incarico: …».
+2. Jarvis entra in sala riunioni, convoca gli agenti utili (più i capi dei loro team) e assegna i compiti.
+3. Ognuno torna alla sua scrivania a lavorare. A ogni progresso la squadra torna in sala riunioni e lo condivide,
+   così tutti sono aggiornati.
+4. **Nessuno inventa.** Se a un agente manca un'informazione, prima guarda le risposte che hai già dato a un collega,
+   poi può consultare un collega, e solo se serve sale all'attico a chiederla a te. La domanda compare in
+   «Domande per lei»: rispondi in una riga, oppure premi «Non lo so». Le tue risposte restano nella memoria
+   dell'Azienda, così nessuno ti fa due volte la stessa domanda.
+5. I capi rivedono il lavoro del loro team, Jarvis scrive la relazione finale e la squadra chiude la riunione.
+6. Viene creato il **PDF** della relazione e l'incarico finisce nell'**Archivio** (tasto in alto o piano terra),
+   con la richiesta originale e il PDF da scaricare.
+
+Clicca un omino per parlargli direttamente o modificarne le istruzioni; con «+ Assumi» aggiungi un agente a un piano.
+Il tasto «Velocità» accelera le animazioni.
+
+## Messa online (una volta sola, circa 15 minuti)
+
+### 1. Metti il codice su GitHub
+1. Su [github.com](https://github.com) premi **+** in alto a destra → **New repository**.
+2. Nome: `J.A.R.V.I.S.` (o quello che preferisci). Scegli **Private**. Premi **Create repository**.
+3. Nella pagina che si apre clicca **uploading an existing file**.
+4. Trascina **tutto il contenuto** della cartella `jarvis` (le cartelle `public` e `src` e i file `wrangler.jsonc`,
+   `package.json`, `README.md`, `.gitignore`). Premi **Commit changes**.
+
+### 2. Collega GitHub a Cloudflare
+1. Su [dash.cloudflare.com](https://dash.cloudflare.com) apri **Workers & Pages** (menu *Compute*) → **Create**.
+2. Scegli **Import a repository** → **Connect GitHub** e autorizza l'accesso al repository `jarvis`.
+3. Seleziona `jarvis`, lascia le impostazioni proposte (comando di deploy `npx wrangler deploy`) e premi **Deploy**.
+4. Al termine Cloudflare ti mostra l'indirizzo, tipo `https://jarvis.tuonome.workers.dev`.
+
+La memoria (KV) e il cervello di Cloudflare vengono collegati da soli al primo deploy.
+
+### 3. Imposta la password (obbligatoria)
+1. Nel Worker `jarvis` apri **Settings** → **Variables and Secrets** → **Add**.
+2. Tipo **Secret**, nome `JARVIS_PASSWORD`, valore: una password lunga che sai solo tu. Salva.
+3. Apri l'indirizzo del sito, inserisci la password: ecco Jarvis.
+
+### 4. Chiavi gratuite per un cervello più bravo (consigliate)
+Aggiungile come **Secret** nello stesso punto:
+
+| Nome | Dove si prende |
+|---|---|
+| `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) |
+| `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+
+### 5. Come ti chiama Jarvis
+Su GitHub apri `wrangler.jsonc`, premi la matita ✏️, scrivi il tuo nome in `"NOME": ""` (e se vuoi cambia `"TITOLO"`),
+poi **Commit changes**. Cloudflare aggiorna il sito da solo in un minuto.
+
+## Come si aggiorna
+Ogni modifica salvata su GitHub viene pubblicata automaticamente da Cloudflare. Per le fasi successive basta
+sostituire i file indicati.
+
+## Limiti del piano gratuito
+- Cloudflare AI: 10.000 "neuroni" al giorno (alcune decine di risposte). Un incarico dell'Azienda usa da 5 a 20
+  chiamate al cervello: per l'Azienda **le chiavi gratuite di Groq e Gemini sono praticamente indispensabili**.
+- Memoria KV: 1.000 scritture al giorno, più che sufficienti per appunti e agenti.
+
+## Come è fatto
+| File | Cosa fa |
+|---|---|
+| `public/index.html` | la pagina: nucleo animato, chat, voce, Azienda, appunti |
+| `src/worker.js` | il cervello: password, motori AI, riunioni, domande, relazione, archivio |
+| `src/azienda.js` | l'organigramma di partenza: team, agenti e le loro istruzioni |
+| `wrangler.jsonc` | la configurazione per Cloudflare |
+
+## Crediti
+Ispirato al progetto [jarvis-base](https://github.com/AndreaBuzzatti/jarvis-base) di Andrea Buzzatti (licenza MIT),
+da cui riprende lo stile del nucleo animato, le icone e l'idea del cervello a più motori.
+Font [Orbitron](https://fonts.google.com/specimen/Orbitron) e [Rajdhani](https://fonts.google.com/specimen/Rajdhani) (OFL).
+Progetto amatoriale non collegato a Marvel o Disney.

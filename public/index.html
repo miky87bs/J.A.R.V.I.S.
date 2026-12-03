@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>J.A.R.V.I.S.</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#02070d">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icona.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Rajdhani:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: il maggiordomo digitale dei film, calmo e preciso.
+   IDEA: un visore olografico; l'Azienda è una torre di vetro vista in sezione, come un plastico illuminato.
+   PICTURE: il nucleo animato nella plancia; nella torre gli omini che camminano, prendono l'ascensore e si riuniscono.
+   COLOUR: blu ciano su notte profonda; ogni team ha il suo colore (verde Life, blu Job, ambra Travel), oro per il titolare.
+   TYPE: Orbitron per titoli e tasti, Rajdhani per il testo. */
+:root{--c1:#2ea8ff;--c2:#1b86d9;--dim:#0f3552;--ink:#d4ecff;--bg:#02060c;--bg2:#06182a;--ok:#35f2a0;--warn:#ffb347;--err:#ff5a5a;--oro:#ffd166;--panel:rgba(8,22,38,.62);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,var(--bg2) 0%,var(--bg) 70%);color:var(--ink);font:16px/1.45 Rajdhani,system-ui,sans-serif}
+canvas#cv{position:fixed;inset:0;z-index:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:transparent;color:var(--c1);border:1px solid var(--c2);border-radius:3px 10px 3px 10px;font:600 12px Orbitron,sans-serif;letter-spacing:.12em;padding:0 14px;min-height:44px;cursor:pointer;white-space:nowrap}
+button:hover,button:focus-visible{background:rgba(46,168,255,.15);outline:0;box-shadow:0 0 12px rgba(46,168,255,.4)}
+button:disabled{opacity:.45;cursor:default}
+button.pieno{background:rgba(46,168,255,.18);border-color:var(--c1)}
+button.rosso{color:var(--err);border-color:rgba(255,90,90,.6)}
+.badge{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--warn);color:#1b0f00;font:800 11px Orbitron,sans-serif;margin-left:8px;padding:0 5px;letter-spacing:0}
+.badge[hidden]{display:none}
+.hud{position:relative;z-index:1;height:100%;display:grid;grid-template-columns:250px minmax(0,1fr) 270px;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;padding:max(14px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));pointer-events:none}
+.hud>*{pointer-events:auto}
+header{grid-column:1/4;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:800 clamp(20px,3vw,32px) Orbitron,sans-serif;letter-spacing:.45em;margin:0;color:var(--c1);text-shadow:0 0 18px rgba(46,168,255,.6)}
+#greet{margin:2px 0 0;font-size:15px;opacity:.8;letter-spacing:.08em}
+nav{display:flex;gap:8px}
+.panel{background:var(--panel);border:1px solid var(--dim);border-radius:3px 14px 3px 14px;padding:12px 14px;backdrop-filter:blur(6px);position:relative;overflow:hidden}
+.panel::before{content:"";position:absolute;left:0;top:0;width:34px;height:2px;background:var(--c1);box-shadow:0 0 8px var(--c1)}
+.panel h2{margin:0 0 8px;font:600 11px Orbitron,sans-serif;letter-spacing:.2em;color:var(--c2)}
+aside{display:flex;flex-direction:column;gap:14px;align-self:start}
+#clock{font:600 34px Orbitron,sans-serif;color:var(--c1);line-height:1;text-shadow:0 0 12px rgba(46,168,255,.5)}
+#date{margin-top:6px;opacity:.75;text-transform:capitalize}
+#meteoT{font:600 28px Orbitron,sans-serif;color:var(--c1);line-height:1}
+#meteoD{margin-top:4px}#meteoX{opacity:.65;font-size:14px}
+.row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(15,53,82,.8);font-size:15px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);flex:none}
+.dot.off{background:#3a5566;box-shadow:none}
+.row .s{margin-left:auto;opacity:.6;font-size:13px;white-space:nowrap}
+#motore{font-size:14px;color:var(--c1);margin-top:6px;overflow-wrap:anywhere}
+.vuoto{opacity:.65;font-size:15px;margin:0}
+#centro{grid-column:2;grid-row:2;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;pointer-events:none}
+#stato{font:600 12px Orbitron,sans-serif;letter-spacing:.4em;color:var(--c2);margin:0}
+#linea{font:600 13px Orbitron,sans-serif;letter-spacing:.2em;margin:6px 0 0;text-align:center;display:none;pointer-events:auto}
+#linea button{min-height:32px;margin-left:10px;font-size:10px;padding:0 10px}
+.chat{grid-column:1/4;grid-row:3;width:100%;max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+#storico{max-height:26vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:2px;overscroll-behavior:contain}
+.msg{max-width:86%;padding:8px 12px;border:1px solid var(--dim);background:var(--panel);white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px}
+.msg.io{align-self:flex-end;border-color:var(--c2);background:rgba(27,134,217,.12)}
+.msg b{display:block;font:600 10px Orbitron,sans-serif;letter-spacing:.18em;color:var(--c2);margin-bottom:2px}
+form#f{display:flex;gap:8px;border:1px solid var(--c2);background:var(--panel);border-radius:3px 12px 3px 12px;padding:6px;backdrop-filter:blur(6px)}
+#q{flex:1;background:transparent;border:0;outline:0;font-size:17px;padding:8px 10px}
+#q::placeholder{color:rgba(212,236,255,.45)}
+.suggerimenti{display:flex;gap:8px;flex-wrap:wrap}
+.suggerimenti button{font:500 15px Rajdhani,sans-serif;letter-spacing:.02em;color:var(--ink);border-color:var(--dim);min-height:36px;white-space:normal;text-align:left;padding:4px 10px}
+#incarico{border-color:rgba(255,179,71,.5)}
+#incarico::before{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+#incarico .titolo{font:600 14px Orbitron,sans-serif;letter-spacing:.06em;color:var(--warn);margin:0 0 4px}
+/* finestre sopra l'HUD */
+.velo{position:fixed;inset:0;z-index:20;background:rgba(1,5,10,.9);backdrop-filter:blur(6px);display:none;overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 16px 24px}
+.velo.aperto{display:block}
+.scheda{max-width:1100px;margin:0 auto}
+.testa{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.testa h2{font:800 clamp(20px,3vw,30px) Orbitron,sans-serif;letter-spacing:.3em;color:var(--c1);margin:0}
+.testa p{margin:4px 0 0;opacity:.75}
+.fila{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+form.modulo{display:grid;gap:12px;max-width:640px}
+label{display:grid;gap:4px;font:600 11px Orbitron,sans-serif;letter-spacing:.15em;color:var(--c2)}
+.campo{width:100%;background:rgba(2,10,18,.85);border:1px solid var(--dim);border-radius:3px 10px 3px 10px;padding:10px 12px;font:17px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);outline:0}
+.campo:focus{border-color:var(--c1);box-shadow:0 0 10px rgba(46,168,255,.3)}
+textarea.campo{min-height:90px;resize:vertical}
+#edIstr{min-height:200px}
+.avviso{color:var(--warn);min-height:1.4em;margin:0}
+#accesso .scheda{max-width:420px;margin-top:12vh;text-align:center}
+#accesso form{display:grid;gap:12px;margin-top:18px}
+
+/* ===== Azienda ===== */
+#azienda{padding:max(12px,env(safe-area-inset-top)) 12px 16px;overflow:hidden}
+#azienda .scheda{max-width:1400px;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}
+#azienda .testa{margin:0}
+.corpo{display:grid;grid-template-columns:minmax(0,1fr) 390px;gap:14px;min-height:0}
+#torre{overflow-y:auto;overscroll-behavior:contain;border-radius:4px;min-height:0;padding:0 2px 10px}
+#lato{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;min-height:0;padding-bottom:10px}
+#palazzo{position:relative;margin:0 auto;max-width:980px;user-select:none}
+.tetto{height:56px;position:relative}
+.tetto::before{content:"";position:absolute;left:8%;right:8%;bottom:0;height:20px;border:1px solid var(--c2);border-bottom:0;background:linear-gradient(#0b2a45,#06182a)}
+.tetto::after{content:"";position:absolute;left:50%;bottom:20px;width:2px;height:34px;background:var(--c1);box-shadow:0 0 10px var(--c1)}
+.tetto span{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);font:600 10px Orbitron,sans-serif;letter-spacing:.4em;color:var(--c1);white-space:nowrap}
+.piano{position:relative;height:var(--fh);border:1px solid rgba(27,134,217,.55);border-top:0;background:
+  linear-gradient(180deg,rgba(var(--rgb),.10),rgba(var(--rgb),.03) 70%,rgba(0,0,0,.25)),
+  repeating-linear-gradient(90deg,transparent 0 58px,rgba(var(--rgb),.07) 58px 60px),#041120}
+.piano:first-of-type{border-top:1px solid rgba(27,134,217,.55)}
+.piano::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(var(--rgb),.35);box-shadow:0 0 10px rgba(var(--rgb),.4)}
+.etich{position:absolute;left:10px;top:7px;display:flex;align-items:center;gap:8px;z-index:2;max-width:calc(100% - 80px)}
+.etich b{font:600 10px Orbitron,sans-serif;letter-spacing:.2em;color:rgb(var(--rgb));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.etich button{min-height:26px;padding:0 8px;font-size:9px;border-color:rgba(var(--rgb),.6);color:rgb(var(--rgb))}
+.ascensore{position:absolute;right:0;top:0;bottom:0;width:52px;border-left:1px dashed rgba(46,168,255,.35);background:repeating-linear-gradient(180deg,rgba(46,168,255,.06) 0 3px,transparent 3px 14px)}
+.ascensore::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(46,168,255,.25)}
+.scrivania{position:absolute;bottom:5px;width:34px;height:14px;border-radius:2px 2px 0 0;background:linear-gradient(#123a5c,#0a2238);border-top:2px solid rgba(var(--rgb),.7)}
+.scrivania::before{content:"";position:absolute;left:9px;bottom:14px;width:20px;height:13px;border:1px solid rgba(var(--rgb),.8);background:rgba(var(--rgb),.18);border-radius:2px}
+.scrivania.lavora::before{animation:monitor .5s steps(2) infinite}
+@keyframes monitor{50%{background:rgba(var(--rgb),.55);box-shadow:0 0 12px rgba(var(--rgb),.8)}}
+.tavolo{position:absolute;bottom:5px;height:12px;border-radius:6px 6px 0 0;background:linear-gradient(#1a4f7a,#0b2a45);border-top:2px solid var(--c1);box-shadow:0 0 18px rgba(46,168,255,.35)}
+.lobby{display:flex;align-items:center;justify-content:center}
+.lobby button{background:rgba(2,10,18,.8)}
+.omino{position:absolute;width:56px;height:58px;display:flex;flex-direction:column;align-items:center;z-index:3;cursor:pointer;transition-property:left,top;transition-timing-function:linear;background:none;border:0;padding:0;min-height:0;border-radius:0}
+.omino:hover,.omino:focus-visible{background:none;box-shadow:none}
+.omino:focus-visible svg{filter:drop-shadow(0 0 6px #fff)}
+.omino svg{width:24px;height:40px;overflow:visible;filter:drop-shadow(0 0 4px var(--col))}
+.omino .nome{font:600 10px Rajdhani,sans-serif;letter-spacing:.04em;color:var(--ink);white-space:nowrap;line-height:1.2;text-shadow:0 1px 2px #000}
+.omino.cammina svg{animation:dondola .32s ease-in-out infinite alternate}
+.omino.cammina .g1{animation:passo .32s ease-in-out infinite alternate}
+.omino.cammina .g2{animation:passo .32s ease-in-out infinite alternate-reverse}
+.omino.parla{z-index:6}
+.omino.attesa svg{animation:attende 1.2s ease-in-out infinite}
+@keyframes dondola{to{transform:translateY(-2px)}}
+@keyframes passo{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+@keyframes attende{50%{filter:drop-shadow(0 0 10px var(--warn))}}
+.fum{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(240px,70vw);padding:6px 9px;background:#eaf6ff;color:#051525;font:500 13px/1.25 Rajdhani,sans-serif;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;text-align:left;white-space:normal;cursor:default}
+.fum::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:#eaf6ff}
+.fum.dx{left:auto;right:0;transform:none}.fum.dx::after{left:auto;right:18px}
+.fum.sx{left:0;transform:none}.fum.sx::after{left:18px}
+.fum.chiede{background:#ffe2b0}.fum.chiede::after{border-top-color:#ffe2b0}
+.fum.su{opacity:1}
+.stati{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.pill{font:600 10px Orbitron,sans-serif;letter-spacing:.12em;padding:4px 8px;border:1px solid currentColor;border-radius:10px;white-space:nowrap}
+.barra{height:4px;background:var(--dim);border-radius:2px;overflow:hidden;margin:8px 0}
+.barra i{display:block;height:100%;background:var(--c1);box-shadow:0 0 8px var(--c1);transition:width .6s}
+.domanda{border:1px solid rgba(255,179,71,.6);border-radius:3px 12px 3px 12px;padding:10px 12px;background:rgba(40,24,4,.45);display:grid;gap:8px}
+.domanda .chi{display:flex;align-items:center;gap:8px;font:600 11px Orbitron,sans-serif;letter-spacing:.1em}
+.domanda .chi i{width:10px;height:10px;border-radius:50%}
+.domanda p{margin:0;font-size:17px}
+.domanda textarea{min-height:60px}
+#verbale{display:flex;flex-direction:column;gap:6px;font-size:15px}
+.voce{border-left:2px solid var(--col,var(--c2));padding:2px 0 2px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.voce small{display:block;font:600 9px Orbitron,sans-serif;letter-spacing:.15em;color:var(--col,var(--c2));opacity:.9}
+#scheda-omino{position:fixed;z-index:30;width:min(300px,calc(100vw - 24px));display:none}
+#scheda-omino.aperto{display:block}
+#scheda-omino h3{margin:0;font:600 15px Orbitron,sans-serif;letter-spacing:.06em}
+#scheda-omino p{margin:2px 0 10px;opacity:.85}
+.archivio-voce{display:grid;gap:6px;margin-bottom:12px}
+.archivio-voce h3{margin:0;font:600 15px Orbitron,sans-serif;letter-spacing:.05em;color:var(--c1)}
+.archivio-voce p{margin:0;opacity:.85;white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:1000px){
+  .corpo{grid-template-columns:minmax(0,1fr)}
+  #azienda{overflow-y:auto}
+  #azienda .scheda{height:auto;display:block}
+  #torre{overflow:visible;order:3}#lato{display:contents}#pProgetto{order:1}#pDomande{order:2}#pVerbale{order:4}.corpo{gap:12px}
+}
+@media (max-width:900px){
+  .hud{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px max(10px,env(safe-area-inset-bottom))}
+  header{grid-column:1}aside{display:none}#centro{grid-column:1}.chat{grid-column:1}
+  h1{font-size:20px;letter-spacing:.3em}#storico{max-height:34vh}
+  nav button{padding:0 10px;font-size:10px}
+  #w{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-hidden="true"></canvas>
+<div class="hud">
+  <header>
+    <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAppunti">Appunti</button></nav>
+  </header>
+  <aside id="sx">
+    <section class="panel"><div id="clock">--:--</div><div id="date"></div></section>
+    <section class="panel"><h2>Meteo</h2><div id="meteoT">--°</div><div id="meteoD">Rilevamento…</div><div id="meteoX"></div></section>
+    <section class="panel"><h2>Sistemi</h2><div id="servizi"><p class="vuoto">In attesa di accesso.</p></div><div id="motore"></div></section>
+  </aside>
+  <div id="centro"><p id="stato">STANDBY</p><p id="linea"></p></div>
+  <aside id="dx">
+    <section class="panel" id="incarico"><h2>Azienda</h2><p class="vuoto" id="incaricoTesto">Nessun incarico in corso.</p></section>
+    <section class="panel"><h2>Prova a dire</h2><div class="suggerimenti" id="sugg"></div></section>
+  </aside>
+  <div class="chat">
+    <div id="storico" aria-live="polite"></div>
+    <form id="f"><input id="q" placeholder="Chieda a Jarvis" autocomplete="off" aria-label="Messaggio"><button type="button" id="m">Parla</button><button type="button" id="w" aria-pressed="false">Ascolto</button><button type="submit">Invia</button></form>
+  </div>
+</div>
+
+<div class="velo" id="accesso" role="dialog" aria-modal="true" aria-labelledby="accT">
+  <div class="scheda">
+    <h2 id="accT" style="font:800 26px Orbitron,sans-serif;letter-spacing:.35em;color:var(--c1);margin:0">ACCESSO</h2>
+    <p>Identificazione richiesta. Inserisca la password che ha impostato su Cloudflare.</p>
+    <form id="accF"><input class="campo" id="accP" type="password" autocomplete="current-password" aria-label="Password"><button class="pieno" type="submit">Entra</button><p class="avviso" id="accE"></p></form>
+  </div>
+</div>
+
+<div class="velo" id="azienda" role="dialog" aria-modal="true" aria-labelledby="azT">
+  <div class="scheda">
+    <div class="testa"><div><h2 id="azT">AZIENDA</h2><p>Lei in cima, Jarvis come CEO, la sala riunioni e i team ai piani.</p></div>
+      <div class="fila"><button type="button" id="velocita" title="Velocità delle animazioni">Velocità 1×</button><button type="button" id="apriArchivio">Archivio</button><button type="button" data-chiudi>Chiudi</button></div></div>
+    <div class="corpo">
+      <div id="torre"><div id="palazzo"></div></div>
+      <div id="lato">
+        <section class="panel" id="pProgetto"></section>
+        <section class="panel" id="pDomande" hidden><h2>Domande per lei</h2><div id="domande" style="display:grid;gap:10px"></div></section>
+        <section class="panel" id="pVerbale"><h2>Verbale</h2><div id="verbale"><p class="vuoto">Qui comparirà tutto ciò che si dice in sala riunioni.</p></div></section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="scheda-omino" role="dialog" aria-label="Agente"><h3 id="soNome"></h3><p id="soRuolo"></p><div class="fila" id="soAz"></div></div>
+
+<div class="velo" id="editor" role="dialog" aria-modal="true" aria-labelledby="edT" style="z-index:25">
+  <div class="scheda">
+    <div class="testa"><h2 id="edT">NUOVO AGENTE</h2><button type="button" data-chiudi>Annulla</button></div>
+    <form class="modulo" id="edF">
+      <label>Nome<input class="campo" id="edNome" maxlength="30" required></label>
+      <label>Ruolo<input class="campo" id="edRuolo" maxlength="80" placeholder="Es. esperto di contabilità"></label>
+      <label>Istruzioni di lavoro<textarea class="campo" id="edIstr" maxlength="4000" placeholder="Cosa fa, come lavora, cosa deve chiedere prima di rispondere, cosa non deve fare."></textarea></label>
+      <p class="avviso" id="edE"></p>
+      <div class="fila"><button class="pieno" type="submit">Salva</button><button type="button" class="rosso" id="edDel" hidden>Licenzia</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="velo" id="archivio" role="dialog" aria-modal="true" aria-labelledby="arT" style="z-index:25">
+  <div class="scheda" style="max-width:860px">
+    <div class="testa"><div><h2 id="arT">ARCHIVIO</h2><p>Ogni incarico con la sua richiesta e la relazione in PDF.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div id="arLista"></div>
+  </div>
+</div>
+
+<div class="velo" id="appunti" role="dialog" aria-modal="true" aria-labelledby="apT">
+  <div class="scheda">
+    <div class="testa"><div><h2 id="apT">APPUNTI</h2><p>Dica «Appunta: …» per aggiungerne uno, «Cosa ho scritto su …?» per ritrovarlo.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div id="apLista" class="panel"></div>
+  </div>
+</div>
+
+<script>
+{
+// ===== Impostazioni facili da cambiare =====
+const VELOCITA_VOCE = 1.0, TONO_VOCE = 0.85;
+const SUGGERIMENTI = ['Nuovo incarico: organizzami un weekend a Lisbona','Appunta: chiamare il commercialista','Cosa ho scritto sul commercialista?','Presentati, Jarvis'];
+const ALTEZZA_PIANO = 124;
+// ===========================================
+
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const attesa = ms => new Promise(r => setTimeout(r, ms));
+let CFG = {nome:'', titolo:'signore'};
+let chiave = '';
+try { chiave = localStorage.getItem('jarvis_chiave') || ''; } catch(_) {}
+let AZ = {team: [], agenti: []};
+let attivo = null;                              // agente con cui si parla nella chat (null = Jarvis)
+const storie = {};
+let stato = 'standby';
+
+// ===== Nucleo animato della plancia =====
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W, H, DPR = Math.min(devicePixelRatio || 1, 2), livello = 0, fase = 0, ultimo = 0;
+const particelle = Array.from({length: 60}, () => ({x: Math.random(), y: Math.random(), vx: (Math.random()-.5)*2e-4, vy: (Math.random()-.5)*2e-4}));
+function misura(){ W = innerWidth; H = innerHeight; cv.width = W*DPR; cv.height = H*DPR; cv.style.width = W+'px'; cv.style.height = H+'px'; ctx.setTransform(DPR,0,0,DPR,0,0); }
+addEventListener('resize', misura); misura();
+const hex2rgb = h => { const n = parseInt(h.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255].join(','); };
+const coloreTeam = id => (AZ.team.find(t => t.id === id) || {}).colore || '#2ea8ff';
+function colori(){ if (attivo){ const c = coloreTeam(attivo.team); return [c, c]; } return stato === 'standby' ? ['#2ea8ff','#1b86d9'] : ['#ff8a1f','#e07410']; }
+function arco(cx,cy,r,w,a0,a1,col,al){ ctx.beginPath(); ctx.arc(cx,cy,r,a0,a1); ctx.lineWidth = w; ctx.strokeStyle = col; ctx.globalAlpha = al; ctx.stroke(); }
+function tacche(cx,cy,r,n,len,rot,col,al){ ctx.save(); ctx.translate(cx,cy); ctx.rotate(rot); ctx.strokeStyle = col; ctx.globalAlpha = al; ctx.lineWidth = 1;
+  for (let i=0;i<n;i++){ const a = i/n*6.2832, l = i%5 ? len : len*2; ctx.beginPath(); ctx.moveTo(Math.cos(a)*r, Math.sin(a)*r); ctx.lineTo(Math.cos(a)*(r+l), Math.sin(a)*(r+l)); ctx.stroke(); } ctx.restore(); }
+function disegna(ms){
+  if (document.querySelector('#azienda.aperto')){ ultimo = ms; requestAnimationFrame(disegna); return; }   // nascosto: risparmio energia
+  const t = reduce ? 0 : ms/1000, [C1, C2] = colori(), R1 = hex2rgb(C1);
+  const vel = {standby:.35, ascolto:.9, elabora:2.4, parla:1.2}[stato];
+  fase += Math.min(.05, Math.max(0, (ms-ultimo)/1000)) * vel; ultimo = ms; const f = reduce ? 0 : fase;
+  ctx.clearRect(0,0,W,H);
+  const mobile = W < 900, cx = W/2, cy = H*(mobile ? .36 : .44), R = Math.min(W*(mobile?.36:.3), H*(mobile?.2:.27));
+  ctx.lineWidth = .6;
+  for (const a of particelle){ a.x = (a.x + a.vx*16 + 1) % 1; a.y = (a.y + a.vy*16 + 1) % 1; }
+  for (let i=0;i<particelle.length;i++){ const a = particelle[i];
+    for (let j=i+1;j<particelle.length;j++){ const b = particelle[j], d = Math.hypot((a.x-b.x)*W, (a.y-b.y)*H);
+      if (d < 130){ ctx.globalAlpha = (1-d/130)*.2; ctx.strokeStyle = C2; ctx.beginPath(); ctx.moveTo(a.x*W, a.y*H); ctx.lineTo(b.x*W, b.y*H); ctx.stroke(); } }
+    ctx.globalAlpha = .5; ctx.fillStyle = C1; ctx.fillRect(a.x*W-1, a.y*H-1, 2, 2); }
+  let obiettivo = .06 + .05*Math.sin(t*.9);
+  if (stato === 'ascolto') obiettivo = .35 + .1*Math.sin(t*5);
+  if (stato === 'elabora') obiettivo = .3 + .15*Math.sin(t*9);
+  if (stato === 'parla') obiettivo = .55 + .4*Math.abs(Math.sin(t*11));
+  livello += (obiettivo - livello) * .15;
+  const g = ctx.createRadialGradient(cx,cy,0,cx,cy,R*1.3); g.addColorStop(0,'rgba('+R1+','+(.25+.25*livello)+')'); g.addColorStop(1,'rgba('+R1+',0)');
+  ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  arco(cx,cy,R*1.42,1,0,6.3,C2,.15); tacche(cx,cy,R*1.38,48,3,t*.03,C1,.25);
+  for (let i=0;i<4;i++) arco(cx,cy,R*1.48,1.5,-t*.05+i*1.57,-t*.05+i*1.57+.35,C1,.3);
+  arco(cx,cy,R,2,0,6.3,C1,.9); arco(cx,cy,R*.93,1,0,6.3,C2,.5);
+  for (let i=0;i<4;i++) arco(cx,cy,R*.84,7,f*.5+i*1.57,f*.5+i*1.57+.9,C2,.85);
+  tacche(cx,cy,R*1.04,120,5,-f*.08,C1,.65); tacche(cx,cy,R*.7,72,4,f*.22,C2,.7);
+  for (let i=0;i<3;i++) arco(cx,cy,R*.6,3,-f*.9+i*2.09,-f*.9+i*2.09+1.3,C1,.95);
+  arco(cx,cy,R*.46,1.5,0,6.3,C2,.6); arco(cx,cy,R*.4,4,f*1.4,f*1.4+2.6,C1,.9);
+  for (let i=0;i<6;i++){ const a = f*.7+i*1.047; ctx.globalAlpha = .9; ctx.fillStyle = C1; ctx.beginPath(); ctx.arc(cx+Math.cos(a)*R*.52, cy+Math.sin(a)*R*.52, 2.5, 0, 6.3); ctx.fill(); }
+  if (stato === 'parla' || stato === 'ascolto') for (let k=0;k<3;k++){ const p = (t*.7+k/3)%1, r = stato==='parla' ? R*(1.1+p*.4) : R*(1.5-p*.4); arco(cx,cy,r,2,0,6.3,C1,(1-p)*.35); }
+  if (stato === 'elabora'){ arco(cx,cy,R*1.12,3,f*3,f*3+.6,C1,.9); arco(cx,cy,R*1.12,3,f*3+3.14,f*3+3.74,C2,.8); }
+  const cr = R*.24*(1+.05*Math.sin(t*3)+.22*livello), cg = ctx.createRadialGradient(cx,cy,0,cx,cy,cr*1.6);
+  cg.addColorStop(0,'rgba(255,255,255,.95)'); cg.addColorStop(.35,'rgba('+R1+',.85)'); cg.addColorStop(1,'rgba('+R1+',0)');
+  ctx.globalAlpha = 1; ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx,cy,cr*1.6,0,6.3); ctx.fill();
+  requestAnimationFrame(disegna);
+}
+requestAnimationFrame(disegna);
+function imposta(s){ stato = s; $('stato').textContent = {standby:'STANDBY', ascolto:'IN ASCOLTO', elabora:'ELABORO', parla:'PARLA'}[s]; }
+
+// ===== Ora, saluto, meteo =====
+function saluto(){ const h = new Date().getHours(); return h<6 ? 'Buonanotte' : h<13 ? 'Buongiorno' : h<19 ? 'Buon pomeriggio' : 'Buonasera'; }
+const chiamata = () => CFG.nome || CFG.titolo;
+function orologio(){ const d = new Date(); $('clock').textContent = d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+  $('date').textContent = d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'}); $('greet').textContent = saluto()+', '+chiamata()+'.'; }
+orologio(); setInterval(orologio, 15000);
+const METEO = {0:'Sereno',1:'Quasi sereno',2:'Poco nuvoloso',3:'Coperto',45:'Nebbia',48:'Nebbia',51:'Pioviggine',53:'Pioviggine',55:'Pioviggine',61:'Pioggia debole',63:'Pioggia',65:'Pioggia forte',71:'Neve debole',73:'Neve',75:'Neve forte',80:'Rovesci',81:'Rovesci',82:'Rovesci forti',95:'Temporale',96:'Temporale',99:'Temporale'};
+async function meteo(lat, lon){
+  try { const u = 'https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1';
+    const d = await (await fetch(u)).json(), c = d.current, g = d.daily;
+    $('meteoT').textContent = Math.round(c.temperature_2m)+'°'; $('meteoD').textContent = METEO[c.weather_code] || 'Variabile';
+    $('meteoX').textContent = 'Min '+Math.round(g.temperature_2m_min[0])+'° · Max '+Math.round(g.temperature_2m_max[0])+'° · Pioggia '+(g.precipitation_probability_max[0] ?? '—')+'%';
+  } catch(_) { $('meteoD').textContent = 'Meteo non disponibile'; } }
+if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => meteo(p.coords.latitude.toFixed(2), p.coords.longitude.toFixed(2)), () => meteo(45.46, 9.19), {timeout: 8000});
+else meteo(45.46, 9.19);
+
+// ===== Collegamento al cervello =====
+async function api(percorso, corpo){
+  const r = await fetch('/api/'+percorso, {method: corpo ? 'POST' : 'GET', headers: {'content-type':'application/json','x-jarvis-chiave': chiave}, body: corpo ? JSON.stringify(corpo) : undefined});
+  let d = {}; try { d = await r.json(); } catch(_) {}
+  if (r.status === 401){ apri('accesso'); $('accE').textContent = 'Password non valida.'; throw new Error('accesso'); }
+  if (!r.ok) throw new Error(d.errore || 'Errore '+r.status);
+  return d;
+}
+async function avvio(){
+  try { CFG = Object.assign(CFG, await (await fetch('/api/config')).json()); orologio(); } catch(_) {}
+  if (!chiave){ apri('accesso'); return; }
+  try { const s = await api('stato');
+    const box = $('servizi'); box.replaceChildren();
+    s.servizi.forEach(x => { const r = document.createElement('div'); r.className = 'row';
+      r.innerHTML = '<i class="dot'+(x.ok?'':' off')+'"></i><span></span><span class="s">'+(x.ok?'attivo':'spento')+'</span>'; r.children[1].textContent = x.nome; box.append(r); });
+    AZ = await api('azienda'); costruisciPalazzo();
+    await riprendi();
+  } catch(e){ if (e.message !== 'accesso') messaggio('jarvis', 'SISTEMA', e.message); }
+}
+$('accF').onsubmit = e => { e.preventDefault(); chiave = $('accP').value; try { localStorage.setItem('jarvis_chiave', chiave); } catch(_) {} $('accE').textContent = ''; chiudi('accesso'); avvio(); };
+
+// ===== Voce =====
+function vocePreferita(){ const v = speechSynthesis.getVoices().filter(x => x.lang && x.lang.startsWith('it'));
+  return v.find(x => /luca|diego|cosimo|male|uomo/i.test(x.name)) || v.find(x => /google/i.test(x.name)) || v[0]; }
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
+let dopoParlato = null;
+function parla(testo){
+  const fine = () => { if (dopoParlato){ const f = dopoParlato; dopoParlato = null; f(); } };
+  if (!('speechSynthesis' in window)){ imposta('standby'); fine(); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(testo.replace(/[*#_`>|]/g,'')); u.lang = 'it-IT'; u.rate = VELOCITA_VOCE; u.pitch = TONO_VOCE;
+  const v = vocePreferita(); if (v) u.voice = v;
+  u.onstart = () => imposta('parla'); u.onend = u.onerror = () => { imposta('standby'); fine(); };
+  speechSynthesis.speak(u);
+}
+
+// ===== Chat della plancia =====
+function messaggio(chi, nome, testo, colore){ const box = $('storico'), d = document.createElement('div'); d.className = 'msg'+(chi==='io'?' io':'');
+  if (chi !== 'io'){ const b = document.createElement('b'); b.textContent = nome; if (colore) b.style.color = colore; d.append(b); }
+  d.append(document.createTextNode(testo)); box.append(d); while (box.children.length > 60) box.firstChild.remove(); box.scrollTop = box.scrollHeight; }
+async function invia(testo){
+  testo = testo.trim(); if (!testo) return;
+  const k = attivo ? attivo.id : 'jarvis', storia = storie[k] ||= [];
+  messaggio('io', '', testo); imposta('elabora');
+  try {
+    const d = await api('chat', {messaggio: testo, agente: attivo ? attivo.id : null, storia});
+    const chi = d.agente ? AZ.agenti.find(a => a.id === d.agente.id) : null;
+    const dest = storie[chi ? chi.id : k] ||= [];
+    dest.push({role:'user', content: testo}, {role:'assistant', content: d.risposta}); if (dest.length > 20) dest.splice(0, dest.length-20);
+    messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null);
+    if (d.motore) $('motore').textContent = 'Motore: '+d.motore;
+    parla(d.risposta);
+    if (d.progetto){ await caricaProgetto(d.progetto); apriAzienda(); ciclo(); }
+  } catch(e){ imposta('standby'); if (e.message !== 'accesso') messaggio('x', 'SISTEMA', 'Il collegamento con il cervello non risponde: '+e.message); }
+}
+$('f').onsubmit = e => { e.preventDefault(); const q = $('q').value; $('q').value = ''; invia(q); };
+SUGGERIMENTI.forEach(s => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s; b.onclick = () => invia(s); $('sugg').append(b); });
+
+// ===== Microfono (Chrome, Edge, Safari) =====
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, ascoltoContinuo = false, sveglia = null;
+function ascoltaUnaVolta(){
+  if (!SR){ messaggio('x','SISTEMA','Il microfono funziona con Chrome, Edge o Safari.'); return; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  rec = new SR(); rec.lang = 'it-IT'; rec.interimResults = true; rec.continuous = false; let inviato = false;
+  rec.onstart = () => { imposta('ascolto'); $('m').textContent = 'Ascolto'; };
+  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; $('q').value = t;
+    if (e.results[e.results.length-1].isFinal && !inviato){ inviato = true; $('q').value = ''; invia(t); } };
+  rec.onerror = e => { if (e.error === 'not-allowed') messaggio('x','SISTEMA','Consenta il microfono al browser per questo sito.'); };
+  rec.onend = () => { $('m').textContent = 'Parla'; if (stato === 'ascolto') imposta('standby'); if (!inviato && ascoltoContinuo) attendiNome(); };
+  try { rec.start(); } catch(_) {}
+}
+$('m').onclick = () => { if (rec && stato === 'ascolto'){ rec.stop(); return; } ascoltaUnaVolta(); };
+function attendiNome(){
+  if (!SR || !ascoltoContinuo) return;
+  sveglia = new SR(); sveglia.lang = 'it-IT'; sveglia.continuous = true; sveglia.interimResults = true;
+  sveglia.onresult = e => { const t = e.results[e.results.length-1][0].transcript.toLowerCase();
+    if (/(jarvis|giarvis|jervis|yarvis)/.test(t)){ sveglia.onend = null; try { sveglia.stop(); } catch(_) {}
+      const resto = t.replace(/.*?(jarvis|giarvis|jervis|yarvis)[,\s]*/, '').trim();
+      if (e.results[e.results.length-1].isFinal && resto.split(' ').length > 2){ dopoParlato = attendiNome; invia(resto); }
+      else { dopoParlato = ascoltaUnaVolta; parla('Sì, '+chiamata()+'?'); } } };
+  sveglia.onend = () => { if (ascoltoContinuo && stato !== 'parla' && stato !== 'elabora') setTimeout(attendiNome, 300); };
+  try { sveglia.start(); } catch(_) {}
+}
+$('w').onclick = () => { ascoltoContinuo = !ascoltoContinuo; $('w').setAttribute('aria-pressed', ascoltoContinuo); $('w').classList.toggle('pieno', ascoltoContinuo);
+  if (ascoltoContinuo){ messaggio('x','SISTEMA','Ascolto continuo attivo: dica «Jarvis» seguito dalla domanda.'); attendiNome(); }
+  else if (sveglia){ sveglia.onend = null; try { sveglia.stop(); } catch(_) {} } };
+
+// ===== Finestre =====
+function apri(id){ $(id).classList.add('aperto'); }
+function chiudi(id){ $(id).classList.remove('aperto'); if (id === 'azienda') chiudiScheda(); }
+document.querySelectorAll('[data-chiudi]').forEach(b => b.onclick = () => chiudi(b.closest('.velo').id));
+addEventListener('keydown', e => { if (e.key !== 'Escape') return;
+  if ($('scheda-omino').classList.contains('aperto')){ chiudiScheda(); return; }
+  const aperti = [...document.querySelectorAll('.velo.aperto')].filter(v => v.id !== 'accesso'); if (aperti.length) chiudi(aperti[aperti.length-1].id); });
+function collega(a){ attivo = a; const l = $('linea'); l.style.display = 'block'; l.style.color = coloreTeam(a.team); l.textContent = 'IN LINEA: '+a.nome.toUpperCase()+' · '+a.ruolo.toUpperCase();
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Torna a Jarvis'; b.onclick = scollega; l.append(b);
+  $('q').placeholder = 'Scriva a '+a.nome; messaggio('x','JARVIS','Le passo '+a.nome+', '+a.ruolo+'.'); }
+function scollega(){ attivo = null; $('linea').style.display = 'none'; $('q').placeholder = 'Chieda a Jarvis'; messaggio('x','JARVIS','Sono di nuovo qui, '+chiamata()+'.'); }
+
+// ================================================================================ AZIENDA: il palazzo ===
+let VEL = 1;
+const omini = {};                // id → {el, luogo, x, y}
+let piani = [];                  // [{id, el, top}]
+const posti = [];                // posti al tavolo della sala riunioni: id o null
+const visibile = () => $('azienda').classList.contains('aperto');
+
+function figura(colore, tipo){
+  const pelle = '#f1d2b6';
+  const petto = tipo === 'jarvis' ? '<circle cx="12" cy="22" r="3.2" fill="#fff" stroke="#7ee8fa" stroke-width="1.5"/>'
+    : tipo === 'capo' ? '<path d="M12 17 l-2 3 2 8 2-8 z" fill="#ffd166"/>'
+    : tipo === 'titolare' ? '<path d="M7 17 l5 4 5-4" fill="none" stroke="#1b0f00" stroke-width="1.4"/>' : '';
+  const testa = tipo === 'jarvis' ? '<circle cx="12" cy="7" r="6" fill="#0b2a45" stroke="#7ee8fa" stroke-width="1.5"/><rect x="8" y="5.5" width="8" height="2.2" rx="1" fill="#7ee8fa"/>'
+    : '<circle cx="12" cy="7" r="6" fill="'+pelle+'"/>' + (tipo === 'titolare' ? '<path d="M6.5 4.5 l2 -3 2 2 1.5 -2.5 1.5 2.5 2 -2 2 3 z" fill="#ffd166"/>' : '');
+  return '<svg viewBox="0 0 24 40" aria-hidden="true"><rect class="g1" x="6.5" y="29" width="4.5" height="11" rx="2" fill="#9fc3dd"/><rect class="g2" x="13" y="29" width="4.5" height="11" rx="2" fill="#9fc3dd"/>' +
+    '<path d="M4 31 V20 a8 8 0 0 1 16 0 V31 Z" fill="'+colore+'"/>' + petto + testa + '</svg>';
+}
+
+function costruisciPalazzo(){
+  const pal = $('palazzo'); pal.replaceChildren(); piani = []; Object.keys(omini).forEach(k => delete omini[k]);
+  pal.style.setProperty('--fh', ALTEZZA_PIANO+'px');
+  const tetto = document.createElement('div'); tetto.className = 'tetto'; tetto.innerHTML = '<span>J.A.R.V.I.S. TOWER</span>'; pal.append(tetto);
+  const elenco = [{id:'titolare', nome:'ATTICO · '+(CFG.nome || 'TITOLARE').toUpperCase(), colore:'#ffd166'}, {id:'direzione', nome:'DIREZIONE · JARVIS CEO', colore:'#7ee8fa'},
+    {id:'riunioni', nome:'SALA RIUNIONI', colore:'#2ea8ff'}, ...AZ.team.map(t => ({id:t.id, nome:t.nome.toUpperCase(), colore:t.colore, team:true})), {id:'lobby', nome:'ARCHIVIO', colore:'#2ea8ff'}];
+  elenco.forEach(p => {
+    const el = document.createElement('div'); el.className = 'piano'+(p.id==='lobby'?' lobby':''); el.style.setProperty('--rgb', hex2rgb(p.colore)); el.dataset.piano = p.id;
+    const et = document.createElement('div'); et.className = 'etich'; const b = document.createElement('b'); b.textContent = p.nome; et.append(b);
+    if (p.team){ const add = document.createElement('button'); add.type = 'button'; add.textContent = '+ Assumi'; add.onclick = () => modifica(null, p.id); et.append(add); }
+    if (p.id === 'lobby'){ const a = document.createElement('button'); a.type = 'button'; a.textContent = 'Apri l\'archivio'; a.onclick = apriArchivio; el.append(a); }
+    el.append(et);
+    if (p.id !== 'lobby'){ const asc = document.createElement('div'); asc.className = 'ascensore'; el.append(asc); }
+    if (p.id === 'riunioni'){ const t = document.createElement('div'); t.className = 'tavolo'; el.append(t); }
+    pal.append(el); piani.push({id: p.id, el});
+  });
+  creaOmino('titolare', CFG.nome || 'Lei', '#ffd166', 'titolare', 'titolare');
+  creaOmino('jarvis', 'Jarvis', '#2ea8ff', 'jarvis', 'direzione');
+  AZ.agenti.forEach(a => creaOmino(a.id, a.nome, coloreTeam(a.team), a.capo ? 'capo' : 'agente', a.team));
+  posti.length = 0;
+  disponi();
+}
+function creaOmino(id, nome, colore, tipo, casa){
+  const el = document.createElement('button'); el.type = 'button'; el.className = 'omino'; el.style.setProperty('--col', colore);
+  el.setAttribute('aria-label', nome);
+  el.innerHTML = '<div class="fum"></div><span class="nome"></span>' + figura(colore, tipo); el.querySelector('.nome').textContent = nome;
+  el.onclick = e => { e.stopPropagation(); apriScheda(id, el); };
+  $('palazzo').append(el);
+  omini[id] = {el, casa, luogo: 'scrivania', x: 0, y: 0};
+}
+
+// geometria del palazzo
+const larghezza = () => $('palazzo').clientWidth || 800;
+const pianoDi = id => piani.find(p => p.id === id);
+const topPiano = id => { const p = pianoDi(id); return p ? p.el.offsetTop : 0; };
+const yOmino = piano => topPiano(piano) + ALTEZZA_PIANO - 63;
+const xAscensore = () => larghezza() - 26 - 28;
+function tavolo(){ const w = larghezza(), usa = w - 52 - 24, tw = Math.min(usa*.86, 620); return {x: 12 + (usa - tw)/2 + 12, w: tw}; }
+function scrivanie(team){ const membri = AZ.agenti.filter(a => a.team === team), w = larghezza() - 52 - 24, passo = w / Math.max(membri.length, 1);
+  return Object.fromEntries(membri.map((a, i) => [a.id, 12 + passo*(i+.5)])); }
+function postoTavolo(id){
+  let i = posti.indexOf(id);
+  if (i < 0){ if (id === 'jarvis') i = 0; else { i = posti.findIndex((x, k) => k > 0 && !x); if (i < 0) i = Math.max(posti.length, 1); } posti[i] = id; }
+  const t = tavolo(), perFila = Math.max(4, Math.floor(t.w / 46)), fila = Math.floor(i / perFila), col = i % perFila;
+  return {x: t.x + (col + .5) * (t.w / perFila) - 28, y: yOmino('riunioni') - fila*20 - 6};
+}
+function liberaPosto(id){ const i = posti.indexOf(id); if (i >= 0) posti[i] = null; }
+function bersaglio(id, luogo){
+  const o = omini[id];
+  if (luogo === 'riunione') return postoTavolo(id);
+  if (luogo === 'titolare'){ const presenti = Object.entries(omini).filter(([k, v]) => v.luogo === 'titolare' && k !== 'titolare' && k !== id).length;
+    return {x: Math.min(larghezza()*.5 + 40 + presenti*46, larghezza() - 120), y: yOmino('titolare')}; }
+  if (id === 'titolare') return {x: larghezza()*.5 - 28, y: yOmino('titolare')};
+  if (id === 'jarvis') return {x: larghezza()*.5 - 28, y: yOmino('direzione')};
+  return {x: (scrivanie(o.casa)[id] ?? 40) - 28, y: yOmino(o.casa)};
+}
+function posiziona(id, x, y, ms){ const o = omini[id]; o.el.style.transitionDuration = (ms||0)+'ms'; o.el.style.left = x+'px'; o.el.style.top = y+'px'; o.x = x; o.y = y; }
+function disponi(){
+  // scrivanie disegnate sotto ogni agente
+  document.querySelectorAll('.scrivania').forEach(s => s.remove());
+  AZ.team.forEach(t => { const pos = scrivanie(t.id), p = pianoDi(t.id); if (!p) return;
+    Object.entries(pos).forEach(([id, x]) => { const s = document.createElement('div'); s.className = 'scrivania'; s.dataset.di = id; s.style.left = (x + 4)+'px'; p.el.append(s); }); });
+  const t = tavolo(), tv = document.querySelector('.tavolo'); if (tv){ tv.style.left = t.x+'px'; tv.style.width = t.w+'px'; }
+  Object.entries(omini).forEach(([id, o]) => { const b = bersaglio(id, o.luogo); posiziona(id, b.x, b.y, 0); });
+}
+addEventListener('resize', () => { if (visibile()) disponi(); });
+
+async function muovi(id, luogo){
+  const o = omini[id]; if (!o || o.luogo === luogo) return;
+  if (o.luogo === 'riunione') liberaPosto(id);
+  o.luogo = luogo;
+  const b = bersaglio(id, luogo);
+  if (!visibile() || reduce){ posiziona(id, b.x, b.y, 0); return; }
+  const passo = async (x, y) => { const d = Math.hypot(x - o.x, y - o.y); if (d < 1) return; const ms = Math.max(200, d / (.32*VEL)); posiziona(id, x, y, ms); await attesa(ms); };
+  o.el.classList.add('cammina');
+  if (Math.abs(b.y - o.y) > 4){ await passo(xAscensore(), o.y); await passo(xAscensore(), b.y); }
+  await passo(b.x, b.y);
+  o.el.classList.remove('cammina');
+}
+async function fumetto(id, testo, domanda){
+  const o = omini[id]; if (!o) return;
+  if (!visibile()){ await attesa(250); return; }
+  const f = o.el.querySelector('.fum'), w = larghezza();
+  f.textContent = testo.length > 190 ? testo.slice(0, 187)+'…' : testo;
+  f.classList.toggle('chiede', !!domanda); f.classList.toggle('dx', o.x > w - 180); f.classList.toggle('sx', o.x < 110);
+  o.el.classList.add('parla'); f.classList.add('su');
+  if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) o.el.scrollIntoView({block: 'nearest', behavior: reduce ? 'auto' : 'smooth'});
+  await attesa(Math.min(7000, 1800 + testo.length*32) / VEL);
+  f.classList.remove('su'); o.el.classList.remove('parla'); await attesa(200);
+}
+async function lavoraAnim(id){
+  const s = document.querySelector('.scrivania[data-di="'+id+'"]'); if (s) s.classList.add('lavora');
+  if (omini[id]) omini[id].el.classList.remove('attesa');
+  lavorando.add(id);
+}
+const lavorando = new Set();
+function fineLavoro(){ lavorando.forEach(id => { const s = document.querySelector('.scrivania[data-di="'+id+'"]'); if (s) s.classList.remove('lavora'); }); lavorando.clear(); }
+
+// coda delle scene: un evento alla volta
+const coda = []; let inScena = null;
+function recita(scena){ coda.push(...scena); if (!inScena) inScena = (async () => { while (coda.length){ const e = coda.shift(); try { await evento(e); } catch(_) {} } inScena = null; })(); return inScena; }
+async function evento(e){
+  if (e.t === 'vai'){ const chi = e.chi.filter(id => omini[id]); await Promise.all(chi.map((id, i) => attesa(i*110/VEL).then(() => muovi(id, e.dove)))); }
+  else if (e.t === 'dice') await fumetto(e.chi, e.testo, false);
+  else if (e.t === 'chiede'){ if (omini[e.chi]) omini[e.chi].el.classList.add('attesa'); await fumetto(e.chi, e.testo, true); }
+  else if (e.t === 'lavora') await lavoraAnim(e.chi);
+}
+
+// scheda che si apre cliccando un omino
+function apriScheda(id, el){
+  const s = $('scheda-omino'), az = $('soAz'); az.replaceChildren();
+  const a = AZ.agenti.find(x => x.id === id);
+  const bott = (t, f, pieno) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (pieno) b.className = 'pieno'; b.onclick = () => { chiudiScheda(); f(); }; az.append(b); };
+  if (id === 'titolare'){ $('soNome').textContent = CFG.nome || 'Lei'; $('soRuolo').textContent = 'Titolare. Le domande degli agenti arrivano qui, nel riquadro «Domande per lei».'; }
+  else if (id === 'jarvis'){ $('soNome').textContent = 'Jarvis'; $('soRuolo').textContent = 'CEO: riceve i suoi incarichi, convoca le riunioni e assegna i compiti.'; bott('Parla con Jarvis', () => { if (attivo) scollega(); chiudi('azienda'); }, true); }
+  else if (a){ $('soNome').textContent = a.nome; $('soNome').style.color = coloreTeam(a.team);
+    $('soRuolo').textContent = a.ruolo + ' · ' + ((AZ.team.find(t => t.id === a.team) || {}).nome || '');
+    bott('Parla', () => { collega(a); chiudi('azienda'); }, true); bott('Istruzioni', () => modifica(a)); }
+  const r = el.getBoundingClientRect(); s.classList.add('aperto');
+  s.style.left = Math.max(12, Math.min(innerWidth - s.offsetWidth - 12, r.left + r.width/2 - s.offsetWidth/2)) + 'px';
+  s.style.top = Math.max(12, r.top - s.offsetHeight - 8 < 12 ? r.bottom + 8 : r.top - s.offsetHeight - 8) + 'px';
+}
+function chiudiScheda(){ $('scheda-omino').classList.remove('aperto'); $('soNome').style.color = ''; }
+document.addEventListener('click', e => { if (!e.target.closest('#scheda-omino') && !e.target.closest('.omino')) chiudiScheda(); });
+
+// editor degli agenti
+let inModifica = null, pianoNuovo = null;
+function modifica(a, team){ inModifica = a; pianoNuovo = team || null;
+  $('edT').textContent = a ? a.nome.toUpperCase() : 'NUOVO AGENTE · ' + ((AZ.team.find(t => t.id === team) || {}).nome || '').toUpperCase();
+  $('edNome').value = a?.nome || ''; $('edRuolo').value = a?.ruolo || ''; $('edIstr').value = a?.istruzioni || '';
+  $('edDel').hidden = !a || a.capo; $('edE').textContent = ''; apri('editor'); setTimeout(() => $('edNome').focus(), 50); }
+$('edF').onsubmit = async e => { e.preventDefault();
+  try { const d = await api('azienda/agente', {id: inModifica?.id, team: pianoNuovo, nome: $('edNome').value, ruolo: $('edRuolo').value, istruzioni: $('edIstr').value});
+    AZ = d.azienda; if (attivo && attivo.id === d.agente.id) attivo = d.agente; costruisciPalazzo(); if (progetto) mostraProgetto(); chiudi('editor'); } catch(err){ $('edE').textContent = err.message; } };
+$('edDel').onclick = async () => { const b = $('edDel'); if (b.dataset.conferma !== '1'){ b.dataset.conferma = '1'; b.textContent = 'Confermi?'; setTimeout(() => { b.dataset.conferma = ''; b.textContent = 'Licenzia'; }, 3000); return; }
+  try { const d = await api('azienda/elimina', {id: inModifica.id}); AZ = d.azienda; if (attivo && attivo.id === inModifica.id) scollega(); costruisciPalazzo(); chiudi('editor'); } catch(err){ $('edE').textContent = err.message; } };
+
+$('velocita').onclick = () => { VEL = VEL === 1 ? 2 : VEL === 2 ? 4 : 1; $('velocita').textContent = 'Velocità '+VEL+'×'; };
+function apriAzienda(){ apri('azienda'); requestAnimationFrame(disponi); }
+$('apriAzienda').onclick = apriAzienda;
+
+// ============================================================================ AZIENDA: gli incarichi ===
+let progetto = null, inCiclo = false, domandeAnnunciate = new Set();
+const NOMI_STATO = {convocazione:['RIUNIONE INIZIALE','#2ea8ff'], lavoro:['AL LAVORO','#35f2a0'], attesa_risposte:['ATTENDE LE SUE RISPOSTE','#ffb347'], completato:['COMPLETATO','#35f2a0'], annullato:['ANNULLATO','#ff5a5a'], errore:['DA RIFORMULARE','#ff5a5a']};
+const nomeDi = id => id === 'jarvis' ? 'Jarvis' : id === 'Titolare' ? (CFG.nome || 'Titolare') : (AZ.agenti.find(a => a.id === id) || {}).nome || id;
+const coloreDi = nome => { if (nome === 'Jarvis') return '#7ee8fa'; if (nome === 'Titolare') return '#ffd166'; const a = AZ.agenti.find(x => x.nome === nome); return a ? coloreTeam(a.team) : '#2ea8ff'; };
+
+async function caricaProgetto(id){ progetto = (await api('progetti/leggi?id='+encodeURIComponent(id))).progetto; mostraProgetto(); }
+async function riprendi(){
+  const lista = (await api('progetti')).progetti || [];
+  aggiornaBadge(lista);
+  const vivo = lista.find(x => ['convocazione','lavoro','attesa_risposte'].includes(x.stato));
+  if (vivo){ await caricaProgetto(vivo.id); progetto.domande.filter(q => q.stato === 'aperta').forEach(q => domandeAnnunciate.add(q.id)); ciclo(); }
+  else mostraProgetto();
+}
+function aggiornaBadge(lista){ const n = lista ? lista.reduce((s, x) => s + (['convocazione','lavoro','attesa_risposte'].includes(x.stato) ? x.domande : 0), 0)
+  : progetto ? progetto.domande.filter(q => q.stato === 'aperta').length : 0; $('badge').textContent = n; $('badge').hidden = !n; }
+
+async function ciclo(){
+  if (inCiclo || !progetto) return; inCiclo = true;
+  let errori = 0;
+  try {
+    while (progetto && ['convocazione','lavoro'].includes(progetto.stato)){
+      let d;
+      try { d = await api('progetti/avanza', {id: progetto.id}); }
+      catch(e){ if (e.message === 'accesso') break; d = {riprova: true, progetto}; }
+      fineLavoro();
+      progetto = d.progetto; mostraProgetto();
+      await recita(d.scena || []);
+      fineLavoro();
+      if (d.riprova){ if (++errori >= 3){ mostraProgetto('I motori non rispondono. Riprovi tra qualche minuto.'); break; } await attesa(15000); } else errori = 0;
+    }
+  } finally { inCiclo = false; }
+  if (progetto && progetto.stato === 'completato') await completato();
+  mostraProgetto();
+}
+
+async function completato(){
+  if (domandeAnnunciate.has('fine:'+progetto.id)) return; domandeAnnunciate.add('fine:'+progetto.id);
+  try { await archiviaPDF(progetto); } catch(e){ console.warn(e); }
+  parla(chiamata()+', la relazione su '+progetto.titolo+' è pronta. L\'ho archiviata.');
+  messaggio('x', 'JARVIS', 'Relazione «'+progetto.titolo+'» pronta e archiviata.');
+}
+
+function mostraProgetto(avviso){
+  const box = $('pProgetto'); box.replaceChildren();
+  const h = document.createElement('h2'); box.append(h);
+  const p = progetto, vivo = p && ['convocazione','lavoro','attesa_risposte'].includes(p.stato);
+  // riquadro nella plancia
+  $('incaricoTesto').textContent = vivo ? p.titolo + ' · ' + NOMI_STATO[p.stato][0].toLowerCase() : 'Nessun incarico in corso. Dica «Nuovo incarico: …».';
+  if (!p || !vivo && !avviso && p.stato !== 'completato'){ h.textContent = 'Nuovo incarico per Jarvis'; moduloIncarico(box); disegnaDomande(); disegnaVerbale(); aggiornaBadge(); return; }
+  h.textContent = 'Incarico';
+  const t = document.createElement('p'); t.style.cssText = 'margin:0;font:600 16px Orbitron,sans-serif;letter-spacing:.04em;color:var(--ink)'; t.textContent = p.titolo; box.append(t);
+  const s = document.createElement('div'); s.className = 'stati'; const [nome, col] = NOMI_STATO[p.stato] || [p.stato, '#2ea8ff'];
+  const pill = document.createElement('span'); pill.className = 'pill'; pill.style.color = col; pill.textContent = nome; s.append(pill); box.append(s);
+  const fatti = p.compiti.filter(c => c.stato === 'fatto').length, tot = p.compiti.length || 1;
+  const bar = document.createElement('div'); bar.className = 'barra'; bar.innerHTML = '<i></i>'; bar.firstChild.style.width = (p.stato === 'completato' ? 100 : Math.round(fatti/tot*90))+'%'; box.append(bar);
+  const info = document.createElement('p'); info.className = 'vuoto';
+  info.textContent = p.compiti.length ? fatti+' compiti su '+p.compiti.length+' completati · squadra: '+p.partecipanti.map(nomeDi).join(', ') : 'Jarvis sta convocando la riunione.';
+  box.append(info);
+  if (avviso){ const a = document.createElement('p'); a.className = 'avviso'; a.textContent = avviso; box.append(a); }
+  const fila = document.createElement('div'); fila.className = 'fila'; fila.style.marginTop = '10px';
+  const bott = (testo, f, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = testo; if (cls) b.className = cls; b.onclick = f; fila.append(b); return b; };
+  if (p.stato === 'completato'){ bott('Scarica PDF', () => scaricaPDF(p), 'pieno'); bott('Nuovo incarico', () => { progetto = null; mostraProgetto(); }); }
+  else if (vivo){
+    if (avviso) bott('Riprova', () => { mostraProgetto(); ciclo(); }, 'pieno');
+    const ann = bott('Annulla incarico', async () => { if (ann.dataset.c !== '1'){ ann.dataset.c = '1'; ann.textContent = 'Confermi?'; return; }
+      progetto = (await api('progetti/annulla', {id: p.id})).progetto; mostraProgetto(); }, 'rosso'); }
+  else bott('Nuovo incarico', () => { progetto = null; mostraProgetto(); }, 'pieno');
+  box.append(fila);
+  disegnaDomande(); disegnaVerbale(); aggiornaBadge();
+}
+function moduloIncarico(box){
+  const f = document.createElement('form'); f.style.display = 'grid'; f.style.gap = '8px';
+  f.innerHTML = '<textarea class="campo" id="nuovoIncarico" maxlength="3000" placeholder="Es. Organizzami 4 giorni a Lisbona a maggio, oppure: preparami un piano per rimettermi in forma."></textarea><button class="pieno" type="submit">Affida a Jarvis</button><p class="avviso"></p>';
+  f.onsubmit = async e => { e.preventDefault(); const testo = f.querySelector('textarea').value.trim(); if (!testo) return;
+    try { progetto = (await api('progetti', {richiesta: testo})).progetto; mostraProgetto(); ciclo(); } catch(err){ f.querySelector('.avviso').textContent = err.message; } };
+  box.append(f);
+}
+function disegnaDomande(){
+  const p = progetto, aperte = p ? p.domande.filter(q => q.stato === 'aperta') : [], box = $('domande');
+  $('pDomande').hidden = !aperte.length; box.replaceChildren();
+  aperte.forEach(q => {
+    const a = AZ.agenti.find(x => x.id === q.agente) || {nome: q.agente, ruolo: '', team: ''};
+    const c = document.createElement('form'); c.className = 'domanda';
+    c.innerHTML = '<div class="chi"><i></i><span></span></div><p></p><textarea class="campo" maxlength="2000" aria-label="Risposta"></textarea><div class="fila"><button class="pieno" type="submit">Rispondi</button><button type="button" data-salta>Non lo so</button></div>';
+    c.querySelector('.chi i').style.background = coloreTeam(a.team); c.querySelector('.chi span').textContent = (a.nome + ' · ' + a.ruolo).toUpperCase();
+    c.querySelector('.chi span').style.color = coloreTeam(a.team); c.querySelector('p').textContent = q.testo;
+    const ta = c.querySelector('textarea');
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); c.requestSubmit(); } });
+    const manda = async salta => { c.querySelectorAll('button').forEach(b => b.disabled = true);
+      try { const d = await api('progetti/risposta', {id: p.id, domanda: q.id, risposta: ta.value, salta});
+        progetto = d.progetto; if (omini[q.agente]) omini[q.agente].el.classList.remove('attesa'); mostraProgetto(); await recita(d.scena || []); ciclo(); }
+      catch(err){ c.querySelectorAll('button').forEach(b => b.disabled = false); ta.placeholder = err.message; } };
+    c.onsubmit = e => { e.preventDefault(); if (ta.value.trim()) manda(false); };
+    c.querySelector('[data-salta]').onclick = () => manda(true);
+    box.append(c);
+    if (!domandeAnnunciate.has(q.id)){ domandeAnnunciate.add(q.id); parla(chiamata()+', '+a.nome+' ha una domanda per lei.'); if (omini[q.agente]) omini[q.agente].el.classList.add('attesa'); }
+  });
+}
+function disegnaVerbale(){
+  const box = $('verbale'), v = progetto ? progetto.verbale : [];
+  if (!v.length){ box.innerHTML = '<p class="vuoto">Qui comparirà tutto ciò che si dice in sala riunioni.</p>'; return; }
+  box.replaceChildren(...v.slice().reverse().slice(0, 80).map(x => { const d = document.createElement('div'); d.className = 'voce';
+    const chi = x.chi === 'Titolare' ? (CFG.nome || 'Titolare') : x.chi; d.style.setProperty('--col', coloreDi(x.chi));
+    const s = document.createElement('small'); s.textContent = x.ora + ' · ' + chi.toUpperCase() + (x.tipo === 'domanda' ? ' · DOMANDA PER LEI' : x.tipo === 'consulto' ? ' · CONSULTO' : '');
+    d.append(s, document.createTextNode(x.testo)); return d; }));
+}
+
+// ===== Relazione in PDF (generatore interno, nessuna libreria esterna) =====
+const LARG = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,
+  667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,
+  556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const latino = t => String(t || '').replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[•·]/g, '-').replace(/€/g, 'EUR').replace(/\t/g, '  ').replace(/[^\x0A\x20-\x7E\xA0-\xFF]/g, '');
+function larghezzaTesto(t, size, grassetto){ let w = 0; for (const ch of t){ const b = ch.normalize('NFD').charCodeAt(0); w += (b >= 32 && b <= 126) ? LARG[b-32] : 556; } return w * size / 1000 * (grassetto ? 1.07 : 1); }
+function avvolgi(t, size, grassetto, max){
+  const righe = [];
+  for (const par of latino(t).split('\n')){
+    let r = '';
+    for (let parola of par.split(/ +/)){
+      while (larghezzaTesto(parola, size, grassetto) > max){ let k = parola.length; while (k > 1 && larghezzaTesto(parola.slice(0, k), size, grassetto) > max) k--; if (r){ righe.push(r); r = ''; } righe.push(parola.slice(0, k)); parola = parola.slice(k); }
+      const prova = r ? r + ' ' + parola : parola;
+      if (larghezzaTesto(prova, size, grassetto) > max && r){ righe.push(r); r = parola; } else r = prova;
+    }
+    righe.push(r);
+  }
+  return righe;
+}
+function creaPDF(p){
+  const PW = 595.28, PH = 841.89, M = 51, L = PW - 2*M, pagine = [];
+  let c, y;
+  const esc = t => t.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const col = rgb => rgb.map(v => (v/255).toFixed(3)).join(' ');
+  const nuova = () => { c = []; pagine.push(c); y = PH - 56; };
+  const riga = (t, x, yy, size, font, rgb) => c.push(`BT /${font} ${size} Tf ${col(rgb)} rg ${x.toFixed(2)} ${yy.toFixed(2)} Td (${esc(t)}) Tj ET`);
+  const scrivi = (t, size = 11, font = 'F1', rgb = [25,30,40], dopo = 6) => {
+    for (const r of avvolgi(t, size, font === 'F2', L)){ if (y < 60) nuova(); riga(r, M, y, size, font, rgb); y -= size * 1.38; } y -= dopo; };
+  const titolo = t => { if (y < 110) nuova(); y -= 8; c.push(`${col([27,134,217])} rg ${M} ${(y+16).toFixed(2)} 40 2 re f`); scrivi(t, 13, 'F2', [11,60,110], 4); };
+  nuova();
+  c.push(`${col([4,17,32])} rg 0 ${PH-96} ${PW} 96 re f`);
+  riga('J.A.R.V.I.S.  -  RELAZIONE', M, PH-46, 20, 'F2', [46,168,255]);
+  riga(latino('Azienda di ' + (CFG.nome || 'Titolare') + '  -  ' + (p.relazione?.data || p.aggiornato || '')), M, PH-72, 10, 'F1', [200,225,245]);
+  y = PH - 132;
+  scrivi(p.relazione?.titolo || p.titolo, 18, 'F2', [10,20,35], 10);
+  titolo('Richiesta del titolare'); scrivi(p.richiesta);
+  titolo('Squadra'); scrivi(p.partecipanti.map(id => { const a = AZ.agenti.find(x => x.id === id); return a ? a.nome + ' (' + a.ruolo + ')' : id; }).join(', '));
+  if (p.relazione?.sintesi){ titolo('Sintesi di Jarvis'); scrivi(p.relazione.sintesi); }
+  p.compiti.forEach(k => { const a = AZ.agenti.find(x => x.id === k.agente) || {nome: k.agente, ruolo: ''};
+    titolo(a.nome + ' - ' + a.ruolo); scrivi('Compito: ' + k.compito, 10, 'F3', [70,80,95], 4); scrivi(k.risultato || 'Nessun risultato.'); });
+  (p.revisioni || []).forEach(r => { titolo('Revisione di ' + nomeDi(r.capo)); scrivi(r.testo); });
+  const qa = p.domande.filter(q => q.stato === 'risposta');
+  if (qa.length){ titolo('Domande e risposte del titolare'); qa.forEach(q => { scrivi(nomeDi(q.agente) + ': ' + q.testo, 10, 'F2', [40,50,65], 1); scrivi(q.risposta, 10); }); }
+  if (p.relazione?.prossimiPassi?.length){ titolo('Prossimi passi'); p.relazione.prossimiPassi.forEach((x, i) => scrivi((i+1) + '. ' + x, 11, 'F1', [25,30,40], 2)); }
+  titolo('Verbale delle riunioni');
+  p.verbale.filter(v => v.tipo !== 'sistema').forEach(v => scrivi(v.ora + '  ' + (v.chi === 'Titolare' ? (CFG.nome || 'Titolare') : v.chi) + ': ' + v.testo, 9, 'F1', [60,70,85], 2));
+  pagine.forEach((pg, i) => pg.push(`BT /F1 8 Tf ${col([140,150,160])} rg ${(PW-M-60).toFixed(2)} 28 Td (Pagina ${i+1} di ${pagine.length}) Tj ET`));
+  // assemblaggio del file PDF
+  const ogg = [], n = pagine.length, base = 6;
+  ogg[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  ogg[2] = `<< /Type /Pages /Count ${n} /Kids [${pagine.map((_, i) => (base + i*2) + ' 0 R').join(' ')}] >>`;
+  ogg[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  ogg[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  ogg[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>';
+  pagine.forEach((pg, i) => { const flusso = pg.join('\n');
+    ogg[base + i*2] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${base + i*2 + 1} 0 R >>`;
+    ogg[base + i*2 + 1] = `<< /Length ${flusso.length} >>\nstream\n${flusso}\nendstream`; });
+  let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const pos = [];
+  for (let i = 1; i < ogg.length; i++){ pos[i] = out.length; out += `${i} 0 obj\n${ogg[i]}\nendobj\n`; }
+  const xref = out.length;
+  out += `xref\n0 ${ogg.length}\n0000000000 65535 f \n` + pos.slice(1).map(x => String(x).padStart(10, '0') + ' 00000 n \n').join('');
+  out += `trailer\n<< /Size ${ogg.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+  return bytes;
+}
+function inBase64(bytes){ let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+const nomeFile = p => 'Relazione '+latino(p.titolo).replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 60)+'.pdf';
+async function archiviaPDF(p){ const b64 = inBase64(creaPDF(p)); await api('progetti/pdf', {id: p.id, pdf: b64}); return b64; }
+async function scaricaPDF(p){
+  let b64 = null;
+  try { b64 = (await api('progetti/pdf?id='+encodeURIComponent(p.id))).pdf; } catch(_) {}
+  if (!b64){ if (!p.verbale) p = (await api('progetti/leggi?id='+encodeURIComponent(p.id))).progetto; b64 = await archiviaPDF(p); }
+  const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([arr], {type: 'application/pdf'})), a = document.createElement('a');
+  a.href = url; a.download = nomeFile(p); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// ===== Archivio =====
+async function apriArchivio(){
+  apri('archivio'); const box = $('arLista'); box.textContent = 'Carico…';
+  try { const lista = (await api('progetti')).progetti || []; box.replaceChildren();
+    if (!lista.length){ box.innerHTML = '<p class="vuoto">L\'archivio è vuoto: il primo incarico completato comparirà qui.</p>'; return; }
+    lista.forEach(x => { const s = document.createElement('section'); s.className = 'panel archivio-voce';
+      const [nome, col] = NOMI_STATO[x.stato] || [x.stato, '#2ea8ff'];
+      s.innerHTML = '<h3></h3><div class="stati"><span class="pill"></span><span class="pill" style="color:var(--ink);opacity:.7"></span></div><p></p><div class="fila"></div>';
+      s.querySelector('h3').textContent = x.titolo; const pl = s.querySelectorAll('.pill'); pl[0].textContent = nome; pl[0].style.color = col; pl[1].textContent = x.creato;
+      s.querySelector('p').textContent = 'Richiesta: ' + x.richiesta;
+      const fila = s.querySelector('.fila');
+      if (x.stato === 'completato'){ const b = document.createElement('button'); b.type = 'button'; b.className = 'pieno'; b.textContent = 'Scarica PDF';
+        b.onclick = async () => { b.disabled = true; b.textContent = 'Preparo…'; try { await scaricaPDF(x); } catch(e){ alertino(s, e.message); } b.disabled = false; b.textContent = 'Scarica PDF'; }; fila.append(b); }
+      const ap = document.createElement('button'); ap.type = 'button'; ap.textContent = 'Apri verbale';
+      ap.onclick = async () => { await caricaProgetto(x.id); chiudi('archivio'); apriAzienda(); if (['convocazione','lavoro'].includes(progetto.stato)) ciclo(); }; fila.append(ap);
+      box.append(s); });
+  } catch(e){ box.textContent = e.message; }
+}
+function alertino(el, t){ const p = document.createElement('p'); p.className = 'avviso'; p.textContent = t; el.append(p); }
+$('apriArchivio').onclick = apriArchivio;
+
+// ===== Appunti =====
+$('apriAppunti').onclick = async () => { apri('appunti'); const box = $('apLista'); box.textContent = 'Carico…';
+  try { const n = (await api('appunti')).appunti; box.replaceChildren();
+    if (!n.length) box.innerHTML = '<p class="vuoto">Nessun appunto ancora.</p>';
+    n.slice().reverse().forEach(x => { const r = document.createElement('div'); r.className = 'row'; r.innerHTML = '<span></span><span class="s"></span>'; r.children[0].textContent = x.testo; r.children[1].textContent = x.data; box.append(r); });
+  } catch(e){ box.textContent = e.message; } };
+
+avvio();
+}
+</script>
+</body>
+</html>

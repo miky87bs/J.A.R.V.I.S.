@@ -1,0 +1,19 @@
+{
+  // Configurazione di J.A.R.V.I.S. su Cloudflare Workers (piano gratuito).
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "jarvis",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // la pagina (cartella public) e il cervello (src/worker.js) vivono nello stesso indirizzo
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // cervello di riserva gratuito di Cloudflare: funziona anche senza nessuna chiave
+  "ai": { "binding": "AI" },
+  // memoria per appunti e agenti: Cloudflare la crea da solo al primo deploy
+  "kv_namespaces": [{ "binding": "MEMORIA" }],
+  "vars": {
+    "NOME": "",
+    "TITOLO": "signore"
+  },
+  "observability": { "enabled": true }
+}
