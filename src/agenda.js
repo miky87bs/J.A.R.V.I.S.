@@ -28,6 +28,7 @@ export const RE = {
   lista: /\b(lista|spesa|cose da fare|da fare|regali|elenco)\b/i,
   listaAzione: /\b(aggiungi|metti|togli|rimuovi|cancella|elimina|segna|spunta|svuota|leggimi|dimmi|mostrami|cosa c'è|cosa devo|cosa manca|compra)(?![\wàèéìòù])/i,
   briefing: /^\s*(?:jarvis[,\s]+)?(?:fammi (?:il|un) )?(briefing|riepilogo|buongiorno jarvis|resoconto)\b/i,
+  sveglia: /^\s*(?:ehi |hey )?(?:sveglia(?:ti)?[,!\s]+jarvis|jarvis[,!\s]+sveglia(?:ti)?|svegliati|protocollo (?:sveglia|risveglio)|(?:rapporto|stato|controllo) (?:di stato|dei sistemi|di tutti i sistemi|sistemi))(?![\wàèéìòù])/i,
   impostaBriefing: /\b(briefing|riepilogo)\b.{0,40}\b(alle|ogni|attiva|disattiva|spegni|accendi|sposta|orario)\b/i,
   ricorrente: /\bogni (giorno|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica|settimana|mattina|sera)(?![\wàèéìòù])/i,
   documenti: /\b(documento|documenti|contratto|pdf|manuale|file|allegato|bolletta|fattura|scontrino|ricevuta)\b/i,
@@ -97,9 +98,29 @@ async function meteo(pos) {
   } catch { return ""; }
 }
 
+// Stato reale di ogni sistema, per il protocollo sveglia: niente è dichiarato operativo se non lo è davvero
+async function statoSistemi(env, db, k, col) {
+  const cervelli = [env.GROQ_API_KEY && "Groq", env.GEMINI_API_KEY && "Gemini", env.GITHUB_MODELS_TOKEN && "GitHub Models", env.AI && "Cloudflare AI"].filter(Boolean);
+  const fatti = (((await db.get("memoria")) || {}).fatti || []).length, tg = (await db.get("telegram")) || {}, sc = ((await db.get("scorciatoie")) || {}).comandi || [];
+  const a = (await db.get("agenda")) || {}, attivi = x => (x || []).filter(y => !y.fatto && y.attivo !== false).length;
+  const az = k.organigramma ? await k.organigramma(env) : null, progetti = ((await db.get("progetti")) || []).filter(x => !["completato", "annullato", "errore"].includes(x.stato)).length;
+  return [
+    `- Nucleo di ragionamento: ${cervelli.length ? "online, motori " + cervelli.join(", ") : "NON configurato"}`,
+    `- Sintesi vocale: ${env.GEMINI_API_KEY ? "operativa" : "solo voce di riserva del dispositivo"}`,
+    `- Memoria a lungo termine: ${env.MEMORIA ? "operativa, " + fatti + " informazioni sul titolare" : "non collegata"}`,
+    `- Ricerca in rete: ${col.ricerca ? "online" : "non configurata"}`,
+    `- Posta e calendario Google: ${col.google ? "collegati, in sola lettura (nessuna cancellazione)" : "non collegati"}`,
+    `- Canale Telegram: ${tg.chatId ? "collegato" : col.telegram ? "configurato ma non abbinato" : "non configurato"}`,
+    `- Domotica (Comandi Rapidi): ${sc.length ? sc.length + " comandi pronti" : "in attesa di configurazione"}`,
+    `- Agenda: ${attivi(a.promemoria)} promemoria, ${attivi(a.sentinelle)} sentinelle, ${attivi(a.ricorrenti)} incarichi ricorrenti`,
+    az ? `- Azienda: ${az.agenti.length} agenti in ${az.team.length} team, ${progetti} incarichi in corso` : null,
+  ].filter(Boolean);
+}
+
 export async function briefing(env, db, tipo, k) {
   const a = { ...AGENDA_VUOTA(), ...((await db.get("agenda")) || {}) }, ora = adesso(), parti = [];
   const col = k.statoCollegamenti(env);
+  if (tipo === "sveglia") parti.push("STATO DEI SISTEMI (dati reali, da riferire uno per uno):\n" + (await statoSistemi(env, db, k, col)).join("\n"));
   const m = await meteo(a.posizione); if (m) parti.push("METEO: " + m);
   if (col.google) {
     const giorni = tipo === "settimana" ? 7 : tipo === "sera" ? 1 : 1;
@@ -127,11 +148,12 @@ export async function briefing(env, db, tipo, k) {
     }
   }
   const fatti = ((await db.get("memoria")) || {}).fatti || [];
-  const stile = tipo === "mattina" ? "il briefing del mattino: saluta, poi meteo, impegni di oggi, email che contano, promemoria, notizie e cosa aspetta l'Azienda"
+  const stile = tipo === "sveglia" ? "il protocollo di risveglio, nello stile del J.A.R.V.I.S. dei film: apri con «Buongiorno, " + (env.TITOLO || "signore") + "», ora e giorno; poi un rapporto rapido dello stato di attivazione dei sistemi, uno per uno, con formule brevi come «online», «operativo», «in attesa di configurazione» (riferisci esattamente lo stato indicato, senza promuovere a operativo ciò che non lo è); poi meteo, impegni di oggi, email che contano, promemoria e Azienda; chiudi con una sola battuta asciutta. Massimo 16 frasi"
+    : tipo === "mattina" ? "il briefing del mattino: saluta, poi meteo, impegni di oggi, email che contano, promemoria, notizie e cosa aspetta l'Azienda"
     : tipo === "sera" ? "il riepilogo della sera: cosa resta aperto, cosa c'è domani, meteo di domani, un augurio di buona notte"
     : "il riepilogo della settimana: i giorni che arrivano, gli impegni principali, promemoria e Azienda";
   const sistema = k.personalita(env, null) + `\n\nCOSE CHE SAI DEL TITOLARE:\n${k.testoFatti(fatti)}\n\nScrivi ${stile}. È ${GIORNI[ora.giorno]} ${ora.data}, ore ${ora.hhmm}. ` +
-    "Usa SOLO i dati qui sotto, non inventare nulla; salta le sezioni vuote. Massimo 12 frasi, tono da maggiordomo, niente elenchi né simboli: verrà letto ad alta voce.";
+    "Usa SOLO i dati qui sotto, non inventare nulla; salta le sezioni vuote. " + (tipo === "sveglia" ? "" : "Massimo 12 frasi, ") + "tono da maggiordomo, niente elenchi né simboli: verrà letto ad alta voce.";
   const r = await k.pensa(env, sistema, [{ role: "user", content: parti.join("\n\n") || "Non ci sono dati: fai un saluto breve." }]);
   return r?.testo || null;
 }

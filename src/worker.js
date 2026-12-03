@@ -76,6 +76,11 @@ async function scrivi(env, chiave, valore) {
   await env.MEMORIA.put(chiave, typeof valore === "string" ? valore : JSON.stringify(valore));
 }
 
+const CANCELLA_GOOGLE = /\b(cancella|elimina|rimuovi|cestina|archivia|svuota|sposta)\b.*\b(e-?mail|mail|posta|messagg|evento|eventi|appuntament|riunion|impegn|calendario|inbox)/i;
+// Protocolli: per ora la sveglia (brano da far partire e comando rapido che lo avvia)
+const PROTOCOLLI_BASE = { sveglia: { comando: "Jarvis Sveglia", brano: "https://open.spotify.com/search/Highway%20to%20Hell%20AC%2FDC" } };
+async function protocolli(env) { const p = await leggi(env, "protocolli", {}); return { sveglia: { ...PROTOCOLLI_BASE.sveglia, ...(p.sveglia || {}) } }; }
+
 async function organigramma(env) {
   const salvato = await leggi(env, "azienda", null);
   return salvato && Array.isArray(salvato.agenti) ? salvato : { team: TEAM, agenti: AGENTI };
@@ -102,7 +107,8 @@ function personalita(env, agente) {
     "Sei leale e intelligente e, quando è utile, anticipi le esigenze proponendo il passo successivo. " +
     `Adesso è ${ora}. ` +
     "Per affidare un lavoro all'Azienda l'utente può dire: nuovo incarico, seguito da cosa vuole. " +
-    "Non puoi comandare dispositivi, inviare email o fare acquisti: non dire mai di averlo fatto. " + REGOLA_VERITA + REGOLE_VOCE;
+    "Non puoi comandare dispositivi, inviare email o fare acquisti: non dire mai di averlo fatto. " +
+    "Posta e calendario sono in sola lettura (puoi solo aggiungere eventi dopo conferma): non cancelli, archivi o modifichi mai nulla. " + REGOLA_VERITA + REGOLE_VOCE;
 }
 
 async function conGroq(env, sistema, messaggi, formatoJson) {
@@ -645,7 +651,7 @@ async function notifica(env, db, p) {
 }
 
 // kit di funzioni del cervello che l'agenda usa
-const kit = () => ({ pensa, pensaJson, google, cercaWeb, tg, oraItalia, pulisci, idNuovo, personalita, testoFatti, statoCollegamenti });
+const kit = () => ({ pensa, pensaJson, google, cercaWeb, tg, oraItalia, pulisci, idNuovo, personalita, testoFatti, statoCollegamenti, organigramma });
 const EMOJI = { mattina: "☀️", sera: "🌙", settimana: "📅" };
 
 // ================================================================================ RIUNIONE CON TE ===
@@ -795,6 +801,10 @@ export class Regista {
       return json({ ...(await agenda()), liste: (await db.get("liste")) || {}, documenti: docs, ultimoBriefing: (await db.get("ultimoBriefing")) || null });
     }
     if (via === "/agenda/avvisi") { const dopo = Number(url.searchParams.get("dopo") || 0); return json({ avvisi: (await agenda()).avvisi.filter(x => x.id > dopo) }); }
+    if (via === "/agenda/sveglia") {
+      const testo = await briefing(this.env, db, "sveglia", kit());
+      return json({ testo: testo || `Buongiorno, ${this.env.TITOLO || "signore"}. Sistemi online, ma non riesco a comporre il rapporto completo in questo momento.` });
+    }
     if (via === "/agenda/briefing-ora") {
       const testo = await briefing(this.env, db, corpo.tipo || (Number(adesso().hhmm.slice(0, 2)) >= 18 ? "sera" : "mattina"), kit());
       if (testo) await db.put("ultimoBriefing", { testo, tipo: corpo.tipo || "mattina", data: oraItalia().breve });
@@ -1048,6 +1058,10 @@ async function chat(env, corpo, ctx) {
           : "Fatto, l'ho disattivato.", "agenda");
       }
     }
+    if (RA.sveglia.test(testo)) {                    // protocollo sveglia: musica + rapporto sullo stato dei sistemi
+      const [r, prot] = await Promise.all([alRegista(env, "/agenda/sveglia", {}).then(x => x.json()), protocolli(env)]);
+      return rispondi(r.testo, "agenda", { protocollo: { nome: "sveglia", ...prot.sveglia } });
+    }
     if (RA.briefing.test(testo)) {
       const r = await (await alRegista(env, "/agenda/briefing-ora", {})).json();
       return rispondi(r.testo, "agenda");
@@ -1083,6 +1097,8 @@ async function chat(env, corpo, ctx) {
       }
     }
   }
+  if (!agente && CANCELLA_GOOGLE.test(testo) && !RA.promemoria.test(testo))
+    return rispondi(`Su posta e calendario ho accesso in sola lettura, ${env.TITOLO || "signore"}: non cancello, archivio né modifico nulla. Se vuole eliminare qualcosa, lo faccia da Gmail o da Google Calendar.`, "google");
   if (!agente && RICORDA.test(testo) && !CERCA_NOTE.test(testo)) {
     const fatto = testo.replace(RICORDA, "").trim();
     if (!fatto) return rispondi("Cosa desidera che ricordi?", "memoria");
@@ -1305,6 +1321,17 @@ const REGIA_VOCE = "# AUDIO PROFILE: J.A.R.V.I.S.\nAn artificial intelligence th
   "warm but never emotional, never theatrical. Pace: measured and fluid, with short elegant pauses at commas.\n" +
   "Speak only the text after the TRANSCRIPT heading. Never read these notes aloud.\n\n#### TRANSCRIPT\n";
 
+// Testi lunghi: li divido in frasi, genero i pezzi in parallelo e li unisco in un solo file audio
+async function voceLunga(env, testo, ctx, scelta) {
+  const frasi = testo.replace(/\s+/g, " ").match(/[^.!?]+[.!?]*/g) || [testo], pezzi = [];
+  for (const f of frasi) { if (pezzi.length && (pezzi[pezzi.length - 1] + f).length < 600) pezzi[pezzi.length - 1] += f; else pezzi.push(f); }
+  const audio = await Promise.all(pezzi.map(p => voce(env, p, ctx, scelta).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)));
+  if (audio.some(a => !a)) return json({ errore: "Voce non disponibile." }, 503);
+  const frequenza = new DataView(audio[0]).getUint32(24, true), pcm = new Uint8Array(audio.reduce((n, a) => n + a.byteLength - 44, 0));
+  let o = 0; for (const a of audio) { pcm.set(new Uint8Array(a, 44), o); o += a.byteLength - 44; }
+  return new Response(inWav(pcm, frequenza), { headers: { "content-type": "audio/wav" } });
+}
+
 function inWav(pcm, frequenza) {
   const h = new DataView(new ArrayBuffer(44)), scrivi = (o, t) => [...t].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
   scrivi(0, "RIFF"); h.setUint32(4, 36 + pcm.length, true); scrivi(8, "WAVE"); scrivi(12, "fmt "); h.setUint32(16, 16, true);
@@ -1406,6 +1433,17 @@ export default {
         { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY },
         { nome: "Ricerca web", ok: statoCollegamenti(env).ricerca }, { nome: "Google", ok: statoCollegamenti(env).google }, { nome: "Casa (Shelly)", ok: statoCollegamenti(env).shelly }, { nome: "Telegram", ok: statoCollegamenti(env).telegram }] });
+      if (via === "/api/protocolli" && request.method === "GET") return json(await protocolli(env));
+      if (via === "/api/protocolli" && request.method === "POST") {
+        const s = corpo.sveglia || {}, brano = pulisci(s.brano || "", 400).trim(), comando = pulisci(s.comando || "", 80).trim();
+        if (brano && !/^(https:\/\/(open\.spotify\.com|music\.apple\.com|(www\.|music\.)?youtube\.com|youtu\.be)\/|spotify:)/.test(brano)) return json({ errore: "Il brano deve essere un link di Spotify, Apple Music o YouTube." }, 400);
+        await scrivi(env, "protocolli", { sveglia: { brano: brano || PROTOCOLLI_BASE.sveglia.brano, comando: comando || PROTOCOLLI_BASE.sveglia.comando } });
+        return json(await protocolli(env));
+      }
+      // Protocollo sveglia per i Comandi Rapidi (anche senza aprire la pagina): testo o audio con la voce di Jarvis
+      if (via === "/api/sveglia") { const r = await (await alRegista(env, "/agenda/sveglia", {})).json();
+        return url.searchParams.get("formato") === "json" ? json(r) : new Response(r.testo, { headers: { "content-type": "text/plain; charset=utf-8" } }); }
+      if (via === "/api/sveglia/audio") { const r = await (await alRegista(env, "/agenda/sveglia", {})).json(); return voceLunga(env, r.testo, ctx, url.searchParams.get("voce")); }
       if (via === "/api/chat" && request.method === "POST") return chat(env, corpo, ctx);
       if (via === "/api/voce" && request.method === "POST") return voce(env, corpo.testo, ctx, corpo.voce);
       if (via === "/api/chat/storia") return alRegista(env, "/chat" + url.search);

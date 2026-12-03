@@ -11,14 +11,18 @@
  *      GOOGLE_SCRIPT_URL   = l'URL /exec
  *      GOOGLE_SCRIPT_TOKEN = la parola segreta
  *
- * Lo script legge la posta e il calendario e può creare eventi: non invia email e non cancella niente.
+ * Lo script legge la posta e il calendario e può creare eventi: non invia email e NON CANCELLA, archivia o modifica niente.
+ * Le sole azioni possibili sono quelle in AZIONI_CONSENTITE: qualunque altra richiesta viene rifiutata.
  */
 
 const PAROLA_SEGRETA = 'SCRIVI-QUI-UNA-PAROLA-LUNGA-E-SEGRETA';
 
+const AZIONI_CONSENTITE = ['prova', 'posta', 'eventi', 'crea_evento'];
+
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (PAROLA_SEGRETA.indexOf('SCRIVI-QUI') === 0 || p.token !== PAROLA_SEGRETA) return risposta({ errore: 'Parola segreta non valida.' });
+  if (AZIONI_CONSENTITE.indexOf(p.azione) < 0) return risposta({ errore: 'Azione non consentita: lo script non cancella né modifica nulla.' });
   try {
     if (p.azione === 'prova') return risposta({ ok: true, account: Session.getActiveUser().getEmail() });
     if (p.azione === 'posta') return risposta(posta(p));

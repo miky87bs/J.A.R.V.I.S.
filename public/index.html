@@ -275,6 +275,14 @@ textarea.campo{min-height:90px;resize:vertical}
       <button type="button" class="pieno" id="provaVoce">Ascolta</button>
       <p class="vuoto">La voce naturale usa la chiave Gemini; senza, Jarvis parla con la voce del browser.</p>
     </section>
+    <section class="panel" style="display:grid;gap:10px;margin-top:12px">
+      <h3 style="margin:0">PROTOCOLLO SVEGLIA</h3>
+      <p class="vuoto" style="margin:0">Dica «Sveglia Jarvis»: parte la musica e Jarvis fa il rapporto sullo stato di tutti i sistemi, poi meteo, impegni, posta e Azienda.</p>
+      <label style="display:grid;gap:6px">Brano (link Spotify, Apple Music o YouTube)<input class="campo" id="protBrano" type="url" inputmode="url" autocomplete="off"></label>
+      <label style="display:grid;gap:6px">Nome del comando rapido che fa partire la musica (iPhone/iPad/Mac)<input class="campo" id="protComando" autocomplete="off"></label>
+      <div class="fila" style="gap:8px;flex-wrap:wrap"><button type="button" id="protSalva">Salva</button><button type="button" class="pieno" id="protProva">Prova: «Sveglia Jarvis»</button></div>
+      <p class="vuoto" id="protStato" style="margin:0" aria-live="polite"></p>
+    </section>
   </div>
 </div>
 
@@ -477,7 +485,11 @@ function disegnaVoci(){ $('sceltaVoce').replaceChildren(...Object.entries(VOCI).
   b.textContent = v; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === IMPOSTAZIONI.voce); b.className = k === IMPOSTAZIONI.voce ? 'pieno' : '';
   b.style.textAlign = 'left'; b.onclick = () => { IMPOSTAZIONI.voce = k; salvaImpostazioni(); disegnaVoci(); provaVoce(); }; return b; })); }
 disegnaVoci(); $('effettoVoce').checked = IMPOSTAZIONI.effetto;
-$('apriVoce').onclick = () => apri('voce');
+$('apriVoce').onclick = () => { apri('voce'); caricaProtocolli(); };
+async function caricaProtocolli(){ try { const p = await api('protocolli'); $('protBrano').value = p.sveglia.brano; $('protComando').value = p.sveglia.comando; } catch(_) {} }
+$('protSalva').onclick = async () => { try { await api('protocolli', {sveglia: {brano: $('protBrano').value, comando: $('protComando').value}}); $('protStato').textContent = 'Salvato.'; }
+  catch(e){ $('protStato').textContent = e.message; } };
+$('protProva').onclick = () => { chiudi('voce'); invia('Sveglia Jarvis'); };
 $('effettoVoce').onchange = () => { IMPOSTAZIONI.effetto = $('effettoVoce').checked; salvaImpostazioni(); if (vocePagina) preparaEffetto(vocePagina); provaVoce(); };
 function provaVoce(){ voceGemini = true; parla(saluto() + ', ' + chiamata() + '. Sono Jarvis: tutti i sistemi sono operativi e pronti ai suoi ordini.'); }
 $('provaVoce').onclick = provaVoce;
@@ -579,12 +591,12 @@ async function invia(testo){
     const chi = d.agente ? AZ.agenti.find(a => a.id === d.agente.id) : null;
     messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null, d.fonti);
     if (d.motore) $('motore').textContent = 'Motore: '+d.motore;
-    if (d.scorciatoia){ pulsanteComando(d.scorciatoia); if (appleConComandi()) setTimeout(() => eseguiComando(d.scorciatoia), 900); }
-    parla(d.risposta);
+    if (d.scorciatoia){ pulsanteComando(d.scorciatoia); if (appleConComandi()){ if (conversazione) chiudiConversazione(); setTimeout(() => eseguiComando(d.scorciatoia), 900); } }
+    if (d.protocollo) avviaProtocollo(d.protocollo, d.risposta); else parla(d.risposta);
     if (d.progetto){ visto = 0; await caricaProgetto(d.progetto); apriAzienda(); osserva(); }
     if (d.proposta){ proposteAnnunciate.add(d.proposta); await caricaProposte(); }
     if (d.aggiornaAzienda){ AZ = await api('azienda'); costruisciPalazzo(); await caricaProposte(); if (progetto) osserva(); }
-  } catch(e){ imposta('standby'); if (e.message !== 'accesso') messaggio('x', 'SISTEMA', 'Il collegamento con il cervello non risponde: '+e.message); }
+  } catch(e){ imposta('standby'); if (e.message !== 'accesso') messaggio('x', 'SISTEMA', 'Il collegamento con il cervello non risponde: '+e.message); if (conversazione) setTimeout(ascoltaUnaVolta, 800); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const q = $('q').value; $('q').value = ''; invia(q); };
 SUGGERIMENTI.forEach(s => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s; b.onclick = () => invia(s); $('sugg').append(b); });
@@ -592,18 +604,45 @@ SUGGERIMENTI.forEach(s => { const b = document.createElement('button'); b.type =
 // ===== Microfono (Chrome, Edge, Safari) =====
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, ascoltoContinuo = false, sveglia = null;
+// Conversazione continua: un tocco su Parla, poi Jarvis ascolta, risponde e torna ad ascoltare da solo
+let conversazione = false, silenzi = 0, timerConversazione = null;
+const FINE_CONVERSAZIONE = /^(?:jarvis[, ]+)?(grazie(?: jarvis)?|basta(?: così)?|a dopo|fine|stop|ho finito|è tutto|puoi andare|chiudi)[.! ]*$/i;
+function aggiornaTastoParla(){ const b = $('m'); b.textContent = conversazione ? 'Stop' : 'Parla'; b.classList.toggle('pieno', conversazione); b.setAttribute('aria-pressed', conversazione); }
+function chiudiConversazione(saluto){
+  conversazione = false; silenzi = 0; clearTimeout(timerConversazione); dopoParlato = null;
+  try { rec && rec.abort(); } catch(_) {}
+  aggiornaTastoParla(); if (stato === 'ascolto') imposta('standby');
+  if (saluto) parla(saluto);
+  if (ascoltoContinuo) setTimeout(attendiNome, 800);
+}
 function ascoltaUnaVolta(){
-  if (!SR){ messaggio('x','SISTEMA','Il microfono funziona con Chrome, Edge o Safari.'); return; }
+  if (!SR){ messaggio('x','SISTEMA','Il microfono funziona con Chrome, Edge o Safari.'); chiudiConversazione(); return; }
   fermaVoce();
   rec = new SR(); rec.lang = 'it-IT'; rec.interimResults = true; rec.continuous = false; let inviato = false;
-  rec.onstart = () => { imposta('ascolto'); $('m').textContent = 'Ascolto'; };
+  rec.onstart = () => { imposta('ascolto'); };
   rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; $('q').value = t;
-    if (e.results[e.results.length-1].isFinal && !inviato){ inviato = true; $('q').value = ''; invia(t); } };
-  rec.onerror = e => { if (e.error === 'not-allowed') messaggio('x','SISTEMA','Consenta il microfono al browser per questo sito.'); };
-  rec.onend = () => { $('m').textContent = 'Parla'; if (stato === 'ascolto') imposta('standby'); if (!inviato && ascoltoContinuo) attendiNome(); };
-  try { rec.start(); } catch(_) {}
+    if (e.results[e.results.length-1].isFinal && !inviato){ inviato = true; $('q').value = ''; silenzi = 0;
+      if (conversazione && FINE_CONVERSAZIONE.test(t.trim())){ messaggio('io', '', t); chiudiConversazione('A sua disposizione, ' + chiamata() + '.'); return; }
+      if (conversazione) dopoParlato = () => { if (conversazione) setTimeout(ascoltaUnaVolta, 350); };
+      invia(t); } };
+  rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){ messaggio('x','SISTEMA','Consenta il microfono al browser per questo sito.'); chiudiConversazione(); } };
+  rec.onend = () => {
+    if (stato === 'ascolto') imposta('standby');
+    if (inviato) return;
+    if (conversazione){
+      if (++silenzi >= 3){ chiudiConversazione('Resto a disposizione, ' + chiamata() + '. Tocchi Parla quando vuole.'); return; }
+      setTimeout(() => { if (conversazione) ascoltaUnaVolta(); }, 250); return;                     // pausa di silenzio: riascolto
+    }
+    if (ascoltoContinuo) attendiNome();
+  };
+  try { rec.start(); } catch(_) { if (conversazione) setTimeout(() => { if (conversazione) ascoltaUnaVolta(); }, 600); }
 }
-$('m').onclick = () => { if (rec && stato === 'ascolto'){ rec.stop(); return; } ascoltaUnaVolta(); };
+$('m').onclick = () => {
+  if (conversazione){ chiudiConversazione(); return; }
+  conversazione = true; silenzi = 0; aggiornaTastoParla();
+  if (sveglia){ sveglia.onend = null; try { sveglia.stop(); } catch(_) {} }
+  ascoltaUnaVolta();
+};
 function attendiNome(){
   if (!SR || !ascoltoContinuo) return;
   sveglia = new SR(); sveglia.lang = 'it-IT'; sveglia.continuous = true; sveglia.interimResults = true;
@@ -611,7 +650,7 @@ function attendiNome(){
     if (/(jarvis|giarvis|jervis|yarvis)/.test(t)){ sveglia.onend = null; try { sveglia.stop(); } catch(_) {}
       const resto = t.replace(/.*?(jarvis|giarvis|jervis|yarvis)[,\s]*/, '').trim();
       if (e.results[e.results.length-1].isFinal && resto.split(' ').length > 2){ dopoParlato = attendiNome; invia(resto); }
-      else { dopoParlato = ascoltaUnaVolta; parla('Sì, '+chiamata()+'?'); } } };
+      else { conversazione = true; silenzi = 0; aggiornaTastoParla(); dopoParlato = () => { if (conversazione) ascoltaUnaVolta(); }; parla('Sì, '+chiamata()+'?'); } } };
   sveglia.onend = () => { if (ascoltoContinuo && stato !== 'parla' && stato !== 'elabora') setTimeout(attendiNome, 300); };
   try { sveglia.start(); } catch(_) {}
 }
@@ -1108,10 +1147,26 @@ function pulsanteComando(nome){
   b.onclick = () => eseguiComando(nome); ultimo.append(b);
   if (!appleConComandi()){ const p = document.createElement('div'); p.className = 'fonti'; p.textContent = 'I comandi della casa partono da iPhone, iPad o Mac.'; ultimo.append(p); }
 }
+// Protocollo sveglia: prima la musica, poi il rapporto di Jarvis
+function avviaProtocollo(p, testo){
+  const box = $('storico'), ultimo = box.lastElementChild;
+  if (ultimo && p.brano){ const a = document.createElement('a'); a.href = p.brano; a.target = '_blank'; a.rel = 'noopener'; a.className = 'esegui'; a.textContent = '♫ Apri il brano'; ultimo.append(a); }
+  if (ultimo){ const b = document.createElement('button'); b.type = 'button'; b.className = 'esegui'; b.textContent = '🔊 Riascolta il rapporto'; b.onclick = () => parla(testo); ultimo.append(b); }
+  if (conversazione) chiudiConversazione();
+  if (appleConComandi() && p.comando){                       // il comando rapido avvia Spotify e torna qui: al ritorno Jarvis parla
+    try { sessionStorage.setItem('jarvis_dopo_comando', testo); } catch(_) {}
+    setTimeout(() => eseguiComando(p.comando), 500); return;
+  }
+  if (p.brano){ try { window.open(p.brano, '_blank', 'noopener'); } catch(_) {} }
+  setTimeout(() => parla(testo), 1500);
+}
 let esitoComando = null;
 function ritornoComando(e){ const h = location.hash; if (!/^#comando-/.test(h)) return;
   let nome = ''; try { nome = sessionStorage.getItem('jarvis_comando') || ''; sessionStorage.removeItem('jarvis_comando'); } catch(_) {}
   history.replaceState(null, '', location.pathname + location.search);
+  let dopo = ''; try { dopo = sessionStorage.getItem('jarvis_dopo_comando') || ''; sessionStorage.removeItem('jarvis_dopo_comando'); } catch(_) {}
+  if (dopo){ if (h !== '#comando-ok') messaggio('x', 'JARVIS', 'Il comando rapido «' + nome + '» non è partito: controlli che esista con questo nome esatto. Intanto il rapporto.');
+    setTimeout(() => parla(dopo), 800); return; }
   esitoComando = h === '#comando-ok' ? 'Fatto' + (nome ? ': «' + nome + '» eseguito.' : '.') : h === '#comando-annullato' ? 'Comando annullato.'
     : 'Il comando rapido' + (nome ? ' «' + nome + '»' : '') + ' non è riuscito: controlli che esista con questo nome esatto.';
   if (e || $('storico').childElementCount) mostraEsitoComando(); }

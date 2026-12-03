@@ -59,7 +59,10 @@ export async function cercaWeb(env, domanda) {
 
 // ----------------------------------------------------------------------------- Google (Apps Script) ---
 // Lo script gratuito sul tuo account Google (file google/Codice.gs) legge la posta e il calendario per Jarvis.
+// Posta e calendario: solo lettura più la creazione di eventi confermati. Nessuna azione di cancellazione esiste o può partire da qui.
+const AZIONI_GOOGLE = ["prova", "posta", "eventi", "crea_evento"];
 export async function google(env, azione, parametri = {}) {
+  if (!AZIONI_GOOGLE.includes(azione)) return { errore: "Azione non consentita su Google." };
   if (!env.GOOGLE_SCRIPT_URL || !env.GOOGLE_SCRIPT_TOKEN) return { errore: "Google non è collegato." };
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(env.GOOGLE_SCRIPT_URL)) return { errore: "L'indirizzo dello script Google non è valido." };
   const q = new URLSearchParams({ token: env.GOOGLE_SCRIPT_TOKEN, azione });
