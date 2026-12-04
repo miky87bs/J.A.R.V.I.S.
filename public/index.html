@@ -775,7 +775,9 @@ function suona(url, mio){ return new Promise(ok => {
   a.play().then(() => setTimeout(avanza, 300)).catch(e => forse(e && e.name || 'play rifiutato')); }); }
 function fermaVoce(){ turnoVoce++; staParlando = false; if (vocePagina){ vocePagina.pause(); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
-let ultimoDetto = '', ultimoInvio = {t: '', ms: 0};
+let ultimoDetto = '', ultimoInvio = {t: '', ms: 0}, codaVoce = [];
+// gli avvisi non interrompono Jarvis mentre parla (per esempio il rapporto della sveglia): aspettano il loro turno
+function parlaInCoda(t){ if (staParlando || stato === 'elabora'){ codaVoce.push(t); diag('avviso in coda: parla dopo'); } else parla(t); }
 const normale = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 function eco(t){ const n = normale(t); if (n.length < 4 || !ultimoDetto) return false;
   if (ultimoDetto.includes(n)) return true;
@@ -786,6 +788,7 @@ async function parla(testo){
   if (micAcceso){ diag('microfono acceso: lo spengo prima di parlare'); try { rec && rec.abort(); } catch(_) {} try { sveglia && sveglia.abort(); } catch(_) {} micAcceso = false; await new Promise(r => setTimeout(r, 450)); if (mio !== turnoVoce) return; }
   else if (Date.now() - micSpentoAlle < 400) await new Promise(r => setTimeout(r, 400 - (Date.now() - micSpentoAlle)));
   const fine = () => { if (mio !== turnoVoce) return; staParlando = false; if (stato === 'parla' || stato === 'elabora') imposta('standby');
+    if (codaVoce.length){ const t = codaVoce.shift(); setTimeout(() => parla(t), 700); return; }      // avvisi arrivati mentre parlava: ora tocca a loro
     if (dopoParlato){ const f = dopoParlato; dopoParlato = null; f(); } };
   imposta('standby');
   if (vocePagina) vocePagina.pause(); if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -1430,7 +1433,7 @@ async function controllaAvvisi(){
   if (!chiave) return;
   try { const a = (await api('agenda/avvisi?dopo=' + ultimoAvviso)).avvisi || [];
     if (!ultimoAvviso){ ultimoAvviso = a.length ? a[a.length-1].id : Date.now(); }        // prima apertura: non ripeto gli avvisi vecchi
-    else for (const x of a){ ultimoAvviso = x.id; suonoSistema('avviso'); messaggio('x', 'JARVIS', x.testo); parla(x.testo.replace(/^\S+\s/, '')); }
+    else for (const x of a){ ultimoAvviso = x.id; suonoSistema('avviso'); messaggio('x', 'JARVIS', x.testo); parlaInCoda(x.testo.replace(/^\S+\s/, '')); }
     try { localStorage.setItem('jarvis_avviso', ultimoAvviso); } catch(_) {} } catch(_) {}
 }
 setInterval(() => { if (!document.hidden) controllaAvvisi(); }, 30000);
