@@ -863,7 +863,7 @@ export class Regista {
     }
     if (via === "/agenda/avvisi") { const dopo = Number(url.searchParams.get("dopo") || 0); return json({ avvisi: (await agenda()).avvisi.filter(x => x.id > dopo) }); }
     if (via === "/agenda/protocollo") {
-      const tipo = ["buonanotte", "casa", "viaggio", "festa", "sera", "mattina"].includes(corpo.tipo) ? corpo.tipo : null;
+      const tipo = ["buonanotte", "casa", "viaggio", "festa", "sera", "mattina", "panoramica"].includes(corpo.tipo) ? corpo.tipo : null;
       return json({ testo: tipo ? await briefing(this.env, db, tipo, kit()) : null });
     }
     if (via === "/agenda/sveglia") {
@@ -1688,6 +1688,10 @@ export default {
         const s = await leggiScontrino(env, dati, mime, kit(), guarda);
         if (!s) return json({ errore: "Non riesco a leggere un totale: è uno scontrino?" }, 400);
         return alRegista(env, "/finanze/aggiungi", { movimenti: [{ importo: s.importo, tipo: "uscita", categoria: s.categoria, descrizione: s.esercente || s.descrizione, data: s.data }], fonte: "scontrino" });
+      }
+      if (via === "/api/panoramica") {                    // la prima apertura del giorno: panoramica parlata
+        const r = await alRegista(env, "/agenda/protocollo", { tipo: "panoramica" }).then(x => x.json()).catch(() => ({}));
+        return json({ testo: r.testo || null });
       }
       if (via === "/api/plancia") {
         const col = statoCollegamenti(env);
