@@ -560,10 +560,13 @@ function preparaEffetto(a){
 function suona(url, mio){ return new Promise(ok => {
   const a = vocePagina || (vocePagina = new Audio()); a.src = url;
   if (IMPOSTAZIONI.effetto || catena) preparaEffetto(a);
-  let partito = false;
-  const fine = v => { a.onended = a.onerror = a.onplaying = null; URL.revokeObjectURL(url); ok(v || partito); };   // se ha già parlato, non ripeto con un'altra voce
-  a.onplaying = () => { partito = true; }; a.onended = () => fine(true); a.onerror = () => fine(false);
-  a.play().then(() => { partito = true; if (mio === turnoVoce) imposta('parla'); }).catch(() => { if (!partito) a.pause(); fine(false); }); }); }
+  let partito = false, chiuso = false;
+  const segna = () => { partito = true; vocePartita = mio; try { speechSynthesis.cancel(); } catch(_) {} if (mio === turnoVoce) imposta('parla'); };
+  const fine = v => { if (chiuso) return; chiuso = true; a.onended = a.onerror = a.onplaying = null; setTimeout(() => URL.revokeObjectURL(url), 1000); ok(v || partito); };
+  // iPhone a volte segnala un errore anche se l'audio sta suonando: prima di arrendermi controllo davvero
+  const forse = () => setTimeout(() => { if (chiuso) return; if (!a.paused && a.currentTime > 0){ segna(); const resta = Math.max(0, (a.duration || 60) - a.currentTime) * 1000 + 800; setTimeout(() => fine(true), isFinite(resta) ? resta : 60000); } else { a.pause(); fine(false); } }, 700);
+  a.onplaying = segna; a.onended = () => fine(true); a.onerror = forse;
+  a.play().then(segna).catch(forse); }); }
 function fermaVoce(){ turnoVoce++; if (vocePagina){ vocePagina.pause(); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
 let ultimoDetto = '', ultimoInvio = {t: '', ms: 0};
@@ -597,8 +600,10 @@ async function parla(testo){
   }
   voceBrowser(testo, mio, fine);
 }
+let vocePartita = 0;
 function voceBrowser(testo, mio, fine){
-  if (!('speechSynthesis' in window)){ fine(); return; }
+  if (!('speechSynthesis' in window) || vocePartita === mio || mio !== turnoVoce){ fine(); return; }   // mai due voci per la stessa risposta
+  if (vocePagina && !vocePagina.paused) vocePagina.pause();
   const u = new SpeechSynthesisUtterance(testo.replace(/[*#_`>|]/g,'')); u.lang = 'it-IT'; u.rate = VELOCITA_VOCE; u.pitch = TONO_VOCE;
   const v = vocePreferita(); if (v) u.voice = v;
   const controlla = () => { if (speechSynthesis.speaking || speechSynthesis.pending) sicura = setTimeout(controlla, 1000); else fine(); };
