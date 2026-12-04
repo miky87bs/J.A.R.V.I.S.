@@ -1570,23 +1570,42 @@ const REGIA_VOCE = "# AUDIO PROFILE: J.A.R.V.I.S.\nAn artificial intelligence th
 // «Leggimi il report»: dai Comandi Rapidi arriva uno screenshot (per esempio di un report Power BI) e Jarvis lo legge.
 // Accetta un modulo con un file, il file così com'è o JSON {dati: base64, tipo}. ?formato=audio risponde con la voce di Jarvis.
 async function guardaSchermo(env, request, url, ctx) {
+  // I Comandi Rapidi mandano il file in modi diversi (modulo, file grezzo, JSON, base64): li provo tutti, e se serve cerco l'immagine nei byte
   const ct = request.headers.get("content-type") || "";
   let dati = null, mime = "image/png", domanda = url.searchParams.get("domanda") || "";
-  try {
-    if (ct.includes("multipart/form-data")) {
-      const f = await request.formData();
-      for (const [k, v] of f.entries()) { if (typeof v === "object" && v && v.arrayBuffer) { dati = new Uint8Array(await v.arrayBuffer()); mime = v.type || mime; } else if (k === "domanda") domanda = String(v); }
-    } else if (ct.includes("application/json")) { const j = await request.json(); dati = j.dati ? Uint8Array.from(atob(String(j.dati).replace(/^data:[^,]+,/, "")), c => c.charCodeAt(0)) : null; mime = j.tipo || mime; domanda = j.domanda || domanda; }
-    else { dati = new Uint8Array(await request.arrayBuffer()); if (/^image\/|^application\/pdf/.test(ct)) mime = ct.split(";")[0]; }
-  } catch { return json({ errore: "Non riesco a leggere il file inviato." }, 400); }
+  let grezzo; try { grezzo = new Uint8Array(await request.arrayBuffer()); } catch { return json({ errore: "Non riesco a ricevere il file (" + (ct || "senza tipo") + ")." }, 400); }
+  const daBase64 = s => { try { const b = atob(String(s).replace(/^data:[^,]+,/, "").replace(/\s+/g, "")); return Uint8Array.from(b, c => c.charCodeAt(0)); } catch { return null; } };
+  const cercaImmagine = b => {                                  // PNG, JPEG, HEIC/HEIF o PDF dentro i byte
+    for (let i = 0; i < Math.min(b.length - 12, 4096); i++) {
+      if (b[i] === 0x89 && b[i + 1] === 0x50 && b[i + 2] === 0x4e && b[i + 3] === 0x47) return [b.subarray(i), "image/png"];
+      if (b[i] === 0xff && b[i + 1] === 0xd8 && b[i + 2] === 0xff) return [b.subarray(i), "image/jpeg"];
+      if (b[i] === 0x25 && b[i + 1] === 0x50 && b[i + 2] === 0x44 && b[i + 3] === 0x46) return [b.subarray(i), "application/pdf"];
+      if (b[i + 4] === 0x66 && b[i + 5] === 0x74 && b[i + 6] === 0x79 && b[i + 7] === 0x70) return [b.subarray(i), "image/heic"];
+    }
+    return null;
+  };
+  if (ct.includes("multipart/form-data")) {
+    try { const f = await new Response(grezzo, { headers: { "content-type": ct } }).formData();
+      for (const [k, v] of f.entries()) { if (typeof v === "object" && v && v.arrayBuffer) { dati = new Uint8Array(await v.arrayBuffer()); mime = v.type || mime; } else if (k === "domanda") domanda = String(v); else if (String(v).length > 1000) dati = daBase64(v); } } catch { /* provo a cercare l'immagine nei byte */ }
+  } else if (ct.includes("json")) {
+    try { const j = JSON.parse(new TextDecoder().decode(grezzo)); domanda = j.domanda || domanda; mime = j.tipo || mime;
+      const lungo = Object.values(j).find(v => typeof v === "string" && v.length > 1000); dati = daBase64(j.dati || j.file || lungo || ""); } catch { /* idem */ }
+  } else if (ct.includes("x-www-form-urlencoded")) {
+    const p = new URLSearchParams(new TextDecoder().decode(grezzo)); domanda = p.get("domanda") || domanda;
+    const lungo = [...p.values()].find(v => v.length > 1000); if (lungo) dati = daBase64(lungo);
+  }
+  if (!dati || dati.length < 100) dati = grezzo;
+  const trovata = cercaImmagine(dati) || (dati === grezzo ? null : cercaImmagine(grezzo));
+  if (trovata) [dati, mime] = trovata;
+  else if (dati.length >= 100) { const b = daBase64(new TextDecoder().decode(dati.subarray(0, 20e6))); const t2 = b && cercaImmagine(b); if (t2) [dati, mime] = t2; }
+  if (!trovata && !(dati && cercaImmagine(dati))) return json({ errore: `Nel file ricevuto non trovo un'immagine (tipo «${ct || "nessuno"}», ${grezzo.length} byte). Nel comando rapido, alla voce Corpo richiesta scelga «File» e come valore lo Screenshot.` }, 400);
   if (!dati || dati.length < 100) return json({ errore: "Non è arrivata nessuna immagine: nel comando rapido metta lo screenshot come file del corpo della richiesta." }, 400);
   if (dati.length > 10e6) return json({ errore: "Immagine troppo grande (massimo 10 MB)." }, 400);
-  if (dati[0] === 0x89) mime = "image/png"; else if (dati[0] === 0xff && dati[1] === 0xd8) mime = "image/jpeg";
   const nome = pulisci(url.searchParams.get("nome") || "report", 60).trim().toLowerCase() || "report";
   const prima = ((await (await alRegista(env, "/letture?nome=" + encodeURIComponent(nome))).json()).letture || []).filter(l => Date.now() - new Date(l.data).getTime() > 3 * 3600e3).pop();
   const confronto = prima ? `\n\nLETTURA PRECEDENTE DELLO STESSO REPORT (${new Date(prima.data).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}):\n${prima.testo}\n\n` +
     "Dopo il riassunto, di' in una o due frasi cosa è cambiato rispetto alla lettura precedente (KPI saliti o scesi, di quanto). Se i periodi non sono confrontabili, dillo." : "";
-  const testo = await guarda(env, inBase64(dati.buffer), mime,
+  const testo = await guarda(env, inBase64(dati.slice().buffer), mime,
     (domanda ? `Domanda del titolare: ${pulisci(domanda, 300)}\n\n` : "") +
     "È una schermata del telefono del titolare, di solito un report Power BI. Leggi con precisione: titolo e pagina del report, filtri o periodo selezionati, i KPI con i valori esatti, " +
     "le tendenze evidenti nei grafici e le anomalie. Poi rispondi in italiano in 4-7 frasi da leggere ad alta voce, dando del Lei, senza elenchi né simboli. " +
