@@ -1524,7 +1524,8 @@ export default {
     if (!via.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (via === "/api/config") return json({ nome: env.NOME || "", titolo: env.TITOLO || "signore", protetto: !!env.JARVIS_PASSWORD });
     if (!env.JARVIS_PASSWORD) return json({ errore: "Manca la password: aggiungi il segreto JARVIS_PASSWORD nelle impostazioni del Worker su Cloudflare." }, 503);
-    if (!uguali(request.headers.get("x-jarvis-chiave") || "", env.JARVIS_PASSWORD)) {
+    const chiaveData = request.headers.get("x-jarvis-chiave") || (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");   // anche "Authorization: Bearer …" (Comandi Rapidi)
+    if (!uguali(chiaveData, env.JARVIS_PASSWORD)) {
       await new Promise(r => setTimeout(r, 600));    // rallenta chi prova a indovinare
       return json({ errore: "Password non valida." }, 401);
     }
