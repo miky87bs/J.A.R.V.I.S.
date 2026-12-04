@@ -607,7 +607,7 @@ async function sequenzaAvvio(servizi){
   const linee = ['caricamento del nucleo di personalità … ok', 'verifica integrità della memoria … ok', 'calibrazione sintesi vocale · timbro ' + (IMPOSTAZIONI.voce || 'Charon')];
   if (pl){ if (pl.prossimo) linee.push('sincronizzazione calendario · prossimo: ' + pl.prossimo.titolo); if (pl.finanze) linee.push('controllo finanziario · uscite del mese ' + EUR(pl.finanze.uscite));
     if (pl.salute.sonno) linee.push('dati biometrici · sonno ' + String(pl.salute.sonno.ore).replace('.', ',') + ' h'); if (pl.promemoria) linee.push('agenda · ' + pl.promemoria.totali + ' promemoria attivi');
-    linee.push('quota voce · ' + (pl.voce.esaurita ? 'esaurita fino alle 9' : (pl.voce.limite - pl.voce.usate) + ' richieste disponibili')); }
+    linee.push('voce di Jarvis · ' + (pl.voce.esaurita ? 'quota finita fino alle 9' : pl.voce.modelli + ' modelli su ' + pl.voce.totali + ' disponibili · ' + pl.voce.usate + ' frasi oggi')); }
   let fatti = 0, chiuso = false; const durata = lento ? 1 : 0.05;
   const fine = () => { if (chiuso) return; chiuso = true; attivo = false; b.hidden = true; panoramicaDelGiorno(); };
   b.onclick = e => { if (e.target.id === 'bootVia') return; suonoSistema('fine'); fine(); };
@@ -665,7 +665,7 @@ async function aggiornaPlancia(){
   if (d.salute.passi){ riga(vita, 'Passi', n(d.salute.passi.n, 0)); }
   if (d.finanze){ riga(vita, 'Spese del mese', EUR(d.finanze.uscite)); chip('💶 ' + EUR(d.finanze.uscite), d.finanze.superati.length);
     if (d.finanze.superati.length) riga(vita, 'Budget superati', d.finanze.superati.join(', ')); }
-  riga(vita, 'Voce di Jarvis', d.voce.esaurita ? 'quota finita' : (d.voce.limite - d.voce.usate) + ' su ' + d.voce.limite);
+  riga(vita, 'Voce di Jarvis', d.voce.esaurita ? 'quota finita fino alle 9' : d.voce.modelli + '/' + d.voce.totali + ' modelli · ' + d.voce.usate + ' oggi');
   if (!vita.children.length) vita.innerHTML = '<p class="vuoto">Nessun dato.</p>';
 }
 
@@ -720,10 +720,10 @@ $('effettoVoce').onchange = () => { IMPOSTAZIONI.effetto = $('effettoVoce').chec
 function provaVoce(){ voceGemini = true; parla(saluto() + ', ' + chiamata() + '. Sono Jarvis: tutti i sistemi sono operativi e pronti ai suoi ordini.'); }
 $('provaVoce').onclick = provaVoce;
 const SILENZIO = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-function pezziVoce(t){                                    // frasi raggruppate in pezzi brevi: il primo arriva prima
+function pezziVoce(t){                                    // pochi pezzi lunghi: ogni pezzo è una richiesta alla quota gratuita della voce
   const frasi = t.replace(/[*#_`>|]/g, '').replace(/\s+/g, ' ').match(/[^.!?…]+[.!?…]*\s*/g) || [t], out = [];
   let cur = '';
-  for (const f of frasi){ const lim = out.length ? 320 : 160; if ((cur + f).length > lim && cur){ out.push(cur.trim()); cur = f; } else cur += f; }
+  for (const f of frasi){ if ((cur + f).length > 650 && cur){ out.push(cur.trim()); cur = f; } else cur += f; }
   if (cur.trim()) out.push(cur.trim()); return out;
 }
 async function audioDi(testo){

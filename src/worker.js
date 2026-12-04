@@ -1670,10 +1670,10 @@ function inWav(pcm, frequenza) {
 }
 
 // Quota gratuita della voce di Google: poche richieste al giorno, azzerate a mezzanotte del Pacifico (le 9 in Italia).
-// Ne tengo il conto e lascio sempre una riserva per il protocollo sveglia del mattino.
-const RISERVA_SVEGLIA = 3, LIMITE_GIORNO = Number(globalThis.LIMITE_VOCE) || 10;
+// La quota è per ogni modello: quando un modello finisce la sua, lo salto fino al giorno dopo e uso gli altri.
+const LIMITE_GIORNO = 10;                                    // richieste al giorno per modello (solo indicativo, per la plancia)
 const giornoQuota = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
-async function quotaVoce(env) { const q = await leggi(env, "voceQuota", {}); return q.giorno === giornoQuota() ? q : { giorno: giornoQuota(), usate: 0, esaurita: false }; }
+async function quotaVoce(env) { const q = await leggi(env, "voceQuota", {}); return q.giorno === giornoQuota() ? { esauriti: {}, ...q } : { giorno: giornoQuota(), usate: 0, esauriti: {}, esaurita: false }; }
 
 async function voce(env, testo, ctx, scelta, massimo = 700, scopo = "chat") {
   testo = pulisci(testo, massimo).replace(/[*#_`>|]/g, "").trim();
@@ -1682,16 +1682,18 @@ async function voce(env, testo, ctx, scelta, massimo = 700, scopo = "chat") {
   const impronta = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nome + "|" + testo)))].map(b => b.toString(16).padStart(2, "0")).join("");
   const chiave = new Request("https://voce.jarvis/" + impronta), cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const c = await cache.match(chiave); if (c) return c; }        // frasi già dette: audio pronto, nessuna chiamata
-  const quota = await quotaVoce(env), limite = Number(env.LIMITE_VOCE) || LIMITE_GIORNO;
-  if (quota.esaurita) return json({ errore: "Voce non disponibile: la quota gratuita di Google per la voce di oggi è finita, torna alle 9 del mattino (ora italiana)." }, 429);
-  if (scopo !== "sveglia" && quota.usate >= limite - RISERVA_SVEGLIA) return json({ errore: "Voce di Jarvis riservata al protocollo sveglia per oggi: uso la voce del telefono." }, 429);
+  const quota = await quotaVoce(env), modelli = (env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI).filter(m => !quota.esauriti[m]);
+  if (!modelli.length) return json({ errore: "Voce non disponibile: la quota gratuita di Google per la voce di oggi è finita su tutti i modelli, torna alle 9 del mattino (ora italiana)." }, 429);
   const corpo = JSON.stringify({ contents: [{ parts: [{ text: REGIA_VOCE + testo }] }],
     generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: nome } } } } });
   const esiti = [];
-  for (const modello of env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI) {
+  for (const modello of modelli) {
     try {
       const r = await fetch(GEMINI_URL + modello + ":generateContent", { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: corpo });
-      if (!r.ok) { const t = r.status === 429 ? await r.text().catch(() => "") : ""; console.log("Voce", modello, r.status, t.slice(0, 200)); esiti.push(r.status === 429 && /per ?day|PerDay|daily/i.test(t) ? "429g" : r.status); continue; }
+      if (!r.ok) { const t = r.status === 429 ? await r.text().catch(() => "") : ""; console.log("Voce", modello, r.status, t.slice(0, 200));
+        const giorno = r.status === 429 && /per[ _]?day|PerDay|daily|limit: ?0\b/i.test(t); esiti.push(giorno ? "429g" : r.status);
+        if (giorno || r.status === 404) quota.esauriti[modello] = true;                  // finita per oggi (o modello non disponibile): lo salto
+        continue; }
       const parte = (await r.json()).candidates?.[0]?.content?.parts?.find(x => x.inlineData);
       if (!parte) continue;
       const bin = atob(parte.inlineData.data), pcm = new Uint8Array(bin.length);
@@ -1704,7 +1706,7 @@ async function voce(env, testo, ctx, scelta, massimo = 700, scopo = "chat") {
     } catch (e) { console.log("Voce errore", modello, e.message); }
   }
   const limite429 = esiti.some(x => x === 429 || x === "429g");
-  if (esiti.length && esiti.every(x => x === "429g")) { quota.esaurita = true; await scrivi(env, "voceQuota", quota).catch(() => {}); }
+  if (Object.keys(quota.esauriti).length) { quota.esaurita = modelli.every(m => quota.esauriti[m]); await scrivi(env, "voceQuota", quota).catch(() => {}); }
   return json({ errore: limite429 ? (esiti.length && esiti.every(x => x === "429g") ? "Voce non disponibile: la quota gratuita di Google per la voce di oggi è finita, torna alle 9 del mattino (ora italiana)." : "Voce non disponibile: troppe richieste in questo minuto, riprovi tra un minuto.") : "Voce non disponibile in questo momento (" + (esiti.join(", ") || "nessuna risposta") + ")." }, limite429 ? 429 : 503);
 }
 
@@ -1801,7 +1803,8 @@ export default {
         const [p, ev, q] = await Promise.all([alRegista(env, "/plancia").then(r => r.json()),
           col.google ? google(env, "eventi", { da: new Date().toISOString(), a: new Date(Date.now() + 36 * 3600e3).toISOString() }) : null, quotaVoce(env)]);
         const prossimo = (ev?.eventi || []).find(e => !e.tutto_il_giorno && new Date(e.fine) > new Date()) || (ev?.eventi || [])[0] || null;
-        return json({ ...p, prossimo, voce: { usate: q.usate, limite: Number(env.LIMITE_VOCE) || LIMITE_GIORNO, esaurita: q.esaurita }, sistemi: { ...col, cervello: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.GITHUB_MODELS_TOKEN || env.AI) } });
+        const tutti = env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI, attivi = tutti.filter(m => !(q.esauriti || {})[m]).length;
+        return json({ ...p, prossimo, voce: { usate: q.usate, limite: tutti.length * LIMITE_GIORNO, modelli: attivi, totali: tutti.length, esaurita: !attivi }, sistemi: { ...col, cervello: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.GITHUB_MODELS_TOKEN || env.AI) } });
       }
       if (via === "/api/report") return alRegista(env, "/report", request.method === "POST" ? corpo : null);
       if (via === "/api/report/ora" && request.method === "POST") return alRegista(env, "/report/ora", {});
