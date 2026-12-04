@@ -99,7 +99,7 @@ async function meteo(pos) {
 }
 
 // Stato reale di ogni sistema, per il protocollo sveglia: niente è dichiarato operativo se non lo è davvero
-async function statoSistemi(env, db, k, col) {
+export async function statoSistemi(env, db, k, col) {
   const cervelli = [env.GROQ_API_KEY && "Groq", env.GEMINI_API_KEY && "Gemini", env.GITHUB_MODELS_TOKEN && "GitHub Models", env.AI && "Cloudflare AI"].filter(Boolean);
   const fatti = (((await db.get("memoria")) || {}).fatti || []).length, tg = (await db.get("telegram")) || {}, sc = ((await db.get("scorciatoie")) || {}).comandi || [];
   const a = (await db.get("agenda")) || {}, attivi = x => (x || []).filter(y => !y.fatto && y.attivo !== false).length;
@@ -110,7 +110,7 @@ async function statoSistemi(env, db, k, col) {
     `- Memoria a lungo termine: ${env.MEMORIA ? "operativa, " + fatti + " informazioni sul titolare" : "non collegata"}`,
     `- Ricerca in rete: ${col.ricerca ? "online" : "non configurata"}`,
     `- Posta e calendario Google: ${col.google ? "collegati, in sola lettura (nessuna cancellazione)" : "non collegati"}`,
-    `- Canale Telegram: ${tg.chatId ? "collegato" : col.telegram ? "configurato ma non abbinato" : "non configurato"}`,
+    `- Canale Telegram: ${tg.chatId ? "collegato" : col.telegram ? "bot attivo ma chat non abbinata (serve premere Collega Telegram in Collegamenti e aprire il link)" : "non configurato"}`,
     `- Domotica (Comandi Rapidi): ${sc.length ? sc.length + " comandi pronti" : "in attesa di configurazione"}`,
     `- Agenda: ${attivi(a.promemoria)} promemoria, ${attivi(a.sentinelle)} sentinelle, ${attivi(a.ricorrenti)} incarichi ricorrenti`,
     az ? `- Azienda: ${az.agenti.length} agenti in ${az.team.length} team, ${progetti} incarichi in corso` : null,

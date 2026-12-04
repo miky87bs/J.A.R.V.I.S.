@@ -8,7 +8,7 @@ import { TEAM, AGENTI } from "./azienda.js";
 import { creaPDF } from "./pdf.js";
 import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, trascrivi } from "./collegamenti.js";
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
-import { AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
+import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODELLI = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
@@ -921,7 +921,8 @@ export class Regista {
       const m = await memoria(), indice = (await db.get("progetti")) || [];
       return json({ messaggi: (((await db.get("chat:" + con)) || {}).messaggi || []).slice(-MAX_STORIA), fatti: m.fatti,
         passati: indice.filter(x => x.stato === "completato").slice(0, 8), attivo: indice.find(x => ATTIVI.includes(x.stato)) || null,
-        vita: await contestoVita(db, con, url.searchParams.get("q") || "") });
+        vita: await contestoVita(db, con, url.searchParams.get("q") || ""),
+        sistemi: con === "jarvis" ? await statoSistemi(this.env, db, kit(), statoCollegamenti(this.env)).catch(() => null) : null });
     }
     if (["/chat/aggiungi", "/chat/cancella", "/memoria/fatto", "/memoria/elimina", "/memoria/impara", "/memoria/impostazioni", "/memoria/svuota"].includes(via)) {
       return this.inFilaMem(async () => {
@@ -1307,6 +1308,7 @@ async function chat(env, corpo, ctx) {
   } else if (contesto.passati.length) {
     sistema += `\n\nINCARICHI PASSATI DELL'AZIENDA CHE POTREBBERO RIGUARDARTI:\n${testoPassati(contesto.passati, domanda, 3)}`;
   }
+  if (contesto.sistemi?.length) sistema += "\n\nSTATO REALE DEI TUOI SISTEMI E COLLEGAMENTI (fidati di questo elenco: non dire mai che un sistema collegato non lo è; se il titolare ti scrive da Telegram, Telegram funziona):\n" + contesto.sistemi.join("\n");
   if (contesto.vita) sistema += "\n\nDATI PERSONALI DEL TITOLARE (reali, usali solo se pertinenti e senza inventare il resto):\n" + contesto.vita;
   sistema += datiEsterni;
   const storia = (contesto.messaggi || []).map(m => ({ role: m.role, content: m.content }));
