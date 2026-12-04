@@ -77,6 +77,7 @@ async function scrivi(env, chiave, valore) {
   await env.MEMORIA.put(chiave, typeof valore === "string" ? valore : JSON.stringify(valore));
 }
 
+const MANDA_TELEGRAM = /\b(mand|invi|scriv|gir|inoltr)\w*\b[^?]*\b(su|via|per|in|con) telegram\b|\btelegram\b[^?]*\b(mandami|inviami|scrivimi|giramelo|giramela|mandamelo|mandamela)\b/i;
 const CANCELLA_GOOGLE = /\b(cancella|elimina|rimuovi|cestina|archivia|svuota|sposta)\b.*\b(e-?mail|mail|posta|messagg|evento|eventi|appuntament|riunion|impegn|calendario|inbox)/i;
 // Protocolli: per ora la sveglia (brano da far partire e comando rapido che lo avvia)
 const PROTOCOLLI_BASE = { sveglia: { comando: "Jarvis Sveglia", brano: "https://open.spotify.com/search/Highway%20to%20Hell%20AC%2FDC" } };
@@ -108,7 +109,10 @@ function personalita(env, agente) {
     "Sei leale e intelligente e, quando è utile, anticipi le esigenze proponendo il passo successivo. " +
     `Adesso è ${ora}. ` +
     "Per affidare un lavoro all'Azienda l'utente può dire: nuovo incarico, seguito da cosa vuole. " +
-    "Non puoi comandare dispositivi, inviare email o fare acquisti: non dire mai di averlo fatto. " +
+    "Cosa sai fare davvero: se Telegram è collegato mandi al titolare messaggi su Telegram (lui può chiederti «mandami su Telegram …»), " +
+    "e da solo gli mandi lì promemoria, briefing, avvisi delle sentinelle, domande degli agenti e le relazioni dell'Azienda con il PDF; " +
+    "gestisci agenda, liste, finanze, diario e documenti; avvii i comandi rapidi della casa. Non dire mai che non puoi mandare messaggi su Telegram. " +
+    "Non puoi inviare email né fare acquisti, e comandi la casa solo con i comandi rapidi configurati: non dire mai di aver fatto ciò che non hai fatto. " +
     "Posta e calendario sono in sola lettura (puoi solo aggiungere eventi dopo conferma): non cancelli, archivi o modifichi mai nulla. " + REGOLA_VERITA + REGOLE_VOCE;
 }
 
@@ -1299,6 +1303,19 @@ async function chat(env, corpo, ctx) {
 
   let contesto = { messaggi: [], fatti: [], passati: [], attivo: null };
   try { contesto = await (await alRegista(env, "/contesto?con=" + con + "&q=" + encodeURIComponent(testo.slice(0, 300)))).json(); } catch (e) { console.log("contesto", e.message); }
+  // «mandami su Telegram …»: Jarvis scrive il messaggio (anche riprendendo la conversazione) e lo manda davvero
+  if (!agente && MANDA_TELEGRAM.test(testo)) {
+    const conf = await (await alRegista(env, "/telegram")).json().catch(() => ({}));
+    if (!env.TELEGRAM_BOT_TOKEN || !conf.chatId) return rispondi("Telegram non è ancora abbinato: in Collegamenti prema Collega Telegram e apra il link.", "telegram");
+    const storia = (contesto.messaggi || []).slice(-10).map(m => `${m.ruolo === "utente" || m.role === "user" ? "TITOLARE" : "JARVIS"}: ${m.testo || m.content}`).join("\n");
+    const r = await pensa(env, personalita(env, null).replace(/Le risposte vengono lette.*$/s, "") +
+      "\n\nScrivi SOLO il testo del messaggio Telegram che il titolare ti chiede di mandargli (niente premesse, niente «ecco il messaggio»). Usa la conversazione se si riferisce a qualcosa di già detto; non inventare.",
+      [{ role: "user", content: `CONVERSAZIONE RECENTE:\n${storia || "(nessuna)"}\n\nRICHIESTA: ${testo}` }]);
+    const messaggio = (r?.testo || "").trim();
+    if (!messaggio) return rispondi("Non riesco a comporre il messaggio in questo momento: riprovi tra poco.", "telegram");
+    const ok = await tg(env, "sendMessage", { chat_id: conf.chatId, text: messaggio.slice(0, 4000) });
+    return rispondi(ok ? "Fatto, le ho mandato il messaggio su Telegram." : "Telegram non ha accettato il messaggio: riprovi tra poco.", "telegram");
+  }
   let sistema = personalita(env, agente) +
     `\n\nCOSE CHE SAI DEL TITOLARE (usale con naturalezza, senza elencarle; se qualcosa è cambiato, fidati di ciò che dice ora):\n${testoFatti(contesto.fatti)}`;
   if (!agente) {
