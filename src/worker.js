@@ -80,8 +80,10 @@ async function scrivi(env, chiave, valore) {
 const MANDA_TELEGRAM = /\b(mand|invi|scriv|gir|inoltr)\w*\b[^?]*\b(su|via|per|in|con) telegram\b|\btelegram\b[^?]*\b(mandami|inviami|scrivimi|giramelo|giramela|mandamelo|mandamela)\b/i;
 const CANCELLA_GOOGLE = /\b(cancella|elimina|rimuovi|cestina|archivia|svuota|sposta)\b.*\b(e-?mail|mail|posta|messagg|evento|eventi|appuntament|riunion|impegn|calendario|inbox)/i;
 // Protocolli: per ora la sveglia (brano da far partire e comando rapido che lo avvia)
-const PROTOCOLLI_BASE = { sveglia: { comando: "Jarvis Sveglia", brano: "https://open.spotify.com/search/Highway%20to%20Hell%20AC%2FDC" } };
-async function protocolli(env) { const p = await leggi(env, "protocolli", {}); return { sveglia: { ...PROTOCOLLI_BASE.sveglia, ...(p.sveglia || {}) } }; }
+const PROTOCOLLI_BASE = { sveglia: { comando: "Jarvis Sveglia", usaComando: false, brano: "https://open.spotify.com/track/2zYzyRzz6pRmhPzyfMEC8s" } };   // Highway to Hell, scelta del titolare
+async function protocolli(env) { const p = await leggi(env, "protocolli", {}), s = { ...PROTOCOLLI_BASE.sveglia, ...(p.sveglia || {}) };
+  if (/open\.spotify\.com\/search/.test(s.brano)) s.brano = PROTOCOLLI_BASE.sveglia.brano;     // vecchio link di ricerca: uso il brano scelto
+  s.brano = s.brano.replace(/\?.*$/, ""); return { sveglia: s }; }
 
 async function organigramma(env) {
   const salvato = await leggi(env, "azienda", null);
@@ -1592,7 +1594,7 @@ export default {
       if (via === "/api/protocolli" && request.method === "POST") {
         const s = corpo.sveglia || {}, brano = pulisci(s.brano || "", 400).trim(), comando = pulisci(s.comando || "", 80).trim();
         if (brano && !/^(https:\/\/(open\.spotify\.com|music\.apple\.com|(www\.|music\.)?youtube\.com|youtu\.be)\/|spotify:)/.test(brano)) return json({ errore: "Il brano deve essere un link di Spotify, Apple Music o YouTube." }, 400);
-        await scrivi(env, "protocolli", { sveglia: { brano: brano || PROTOCOLLI_BASE.sveglia.brano, comando: comando || PROTOCOLLI_BASE.sveglia.comando } });
+        await scrivi(env, "protocolli", { sveglia: { brano: brano || PROTOCOLLI_BASE.sveglia.brano, comando: comando || PROTOCOLLI_BASE.sveglia.comando, usaComando: !!s.usaComando } });
         return json(await protocolli(env));
       }
       // Protocollo sveglia per i Comandi Rapidi (anche senza aprire la pagina): testo o audio con la voce di Jarvis

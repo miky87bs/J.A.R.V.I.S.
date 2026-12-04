@@ -287,7 +287,9 @@ textarea.campo{min-height:90px;resize:vertical}
       <h3 style="margin:0">PROTOCOLLO SVEGLIA</h3>
       <p class="vuoto" style="margin:0">Dica «Sveglia Jarvis»: parte la musica e Jarvis fa il rapporto sullo stato di tutti i sistemi, poi meteo, impegni, posta e Azienda.</p>
       <label style="display:grid;gap:6px">Brano (link Spotify, Apple Music o YouTube)<input class="campo" id="protBrano" type="url" inputmode="url" autocomplete="off"></label>
-      <label style="display:grid;gap:6px">Nome del comando rapido che fa partire la musica (iPhone/iPad/Mac)<input class="campo" id="protComando" autocomplete="off"></label>
+      <label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px"><input type="checkbox" id="protUsa" style="width:22px;height:22px;accent-color:var(--c1)"> Dalla pagina usa un comando rapido (Safari chiede conferma ogni volta)</label>
+      <label style="display:grid;gap:6px">Nome del comando rapido<input class="campo" id="protComando" autocomplete="off"></label>
+      <p class="vuoto" style="margin:0">Senza comando rapido il brano suona dentro la pagina: Jarvis fa partire il riff, lo abbassa per il rapporto e poi lo riprende.</p>
       <div class="fila" style="gap:8px;flex-wrap:wrap"><button type="button" id="protSalva">Salva</button><button type="button" class="pieno" id="protProva">Prova: «Sveglia Jarvis»</button></div>
       <p class="vuoto" id="protStato" style="margin:0" aria-live="polite"></p>
     </section>
@@ -517,8 +519,8 @@ function disegnaVoci(){ $('sceltaVoce').replaceChildren(...Object.entries(VOCI).
   b.style.textAlign = 'left'; b.onclick = () => { IMPOSTAZIONI.voce = k; salvaImpostazioni(); disegnaVoci(); provaVoce(); }; return b; })); }
 disegnaVoci(); $('effettoVoce').checked = IMPOSTAZIONI.effetto;
 $('apriVoce').onclick = () => { apri('voce'); caricaProtocolli(); };
-async function caricaProtocolli(){ try { const p = await api('protocolli'); $('protBrano').value = p.sveglia.brano; $('protComando').value = p.sveglia.comando; } catch(_) {} }
-$('protSalva').onclick = async () => { try { await api('protocolli', {sveglia: {brano: $('protBrano').value, comando: $('protComando').value}}); $('protStato').textContent = 'Salvato.'; }
+async function caricaProtocolli(){ try { const p = await api('protocolli'); $('protBrano').value = p.sveglia.brano; $('protComando').value = p.sveglia.comando; $('protUsa').checked = !!p.sveglia.usaComando; } catch(_) {} }
+$('protSalva').onclick = async () => { try { await api('protocolli', {sveglia: {brano: $('protBrano').value, comando: $('protComando').value, usaComando: $('protUsa').checked}}); $('protStato').textContent = 'Salvato.'; }
   catch(e){ $('protStato').textContent = e.message; } };
 $('protProva').onclick = () => { chiudi('voce'); invia('Sveglia Jarvis'); };
 $('effettoVoce').onchange = () => { IMPOSTAZIONI.effetto = $('effettoVoce').checked; salvaImpostazioni(); if (vocePagina) preparaEffetto(vocePagina); provaVoce(); };
@@ -1272,17 +1274,37 @@ function pulsanteComando(nome){
   if (!appleConComandi()){ const p = document.createElement('div'); p.className = 'fonti'; p.textContent = 'I comandi della casa partono da iPhone, iPad o Mac.'; ultimo.append(p); }
 }
 // Protocollo sveglia: prima la musica, poi il rapporto di Jarvis
-function avviaProtocollo(p, testo){
+// Il brano suona dentro la pagina con il lettore di Spotify (con Premium e accesso a Spotify in Safari: brano intero, altrimenti anteprima di 30 secondi)
+let spotifyApi = null;
+function caricaSpotify(){ if (spotifyApi) return spotifyApi;
+  spotifyApi = new Promise((ok, ko) => { window.onSpotifyIframeApiReady = api => ok(api);
+    const s = document.createElement('script'); s.src = 'https://open.spotify.com/embed/iframe-api/v1'; s.async = true; s.onerror = () => { spotifyApi = null; ko(new Error('spotify')); }; document.head.append(s);
+    setTimeout(() => ko(new Error('spotify lento')), 6000); });
+  return spotifyApi; }
+async function avviaProtocollo(p, testo){
   const box = $('storico'), ultimo = box.lastElementChild;
-  if (ultimo && p.brano){ const a = document.createElement('a'); a.href = p.brano; a.target = '_blank'; a.rel = 'noopener'; a.className = 'esegui'; a.textContent = '♫ Apri il brano'; ultimo.append(a); }
-  if (ultimo){ const b = document.createElement('button'); b.type = 'button'; b.className = 'esegui'; b.textContent = '🔊 Riascolta il rapporto'; b.onclick = () => parla(testo); ultimo.append(b); }
   if (conversazione) chiudiConversazione();
-  if (appleConComandi() && p.comando){                       // il comando rapido avvia Spotify e torna qui: al ritorno Jarvis parla
+  const rapporto = (dopo) => { dopoParlato = dopo || null; parla(testo); };
+  if (ultimo){ const b = document.createElement('button'); b.type = 'button'; b.className = 'esegui'; b.textContent = '🔊 Riascolta il rapporto'; b.onclick = () => parla(testo); ultimo.append(b); }
+  if (appleConComandi() && p.usaComando && p.comando){                 // scelto dal titolare: comando rapido (Safari chiede conferma)
     try { sessionStorage.setItem('jarvis_dopo_comando', testo); } catch(_) {}
     setTimeout(() => eseguiComando(p.comando), 500); return;
   }
-  if (p.brano){ try { window.open(p.brano, '_blank', 'noopener'); } catch(_) {} }
-  setTimeout(() => parla(testo), 1500);
+  const id = (String(p.brano || '').match(/track[\/:]([A-Za-z0-9]{22})/) || [])[1];
+  if (!id || !ultimo){ if (p.brano){ const a = document.createElement('a'); a.href = p.brano; a.target = '_blank'; a.rel = 'noopener'; a.className = 'esegui'; a.textContent = '♫ Apri il brano'; ultimo && ultimo.append(a); } rapporto(); return; }
+  const posto = document.createElement('div'); posto.style.cssText = 'margin-top:8px;border-radius:12px;overflow:hidden'; const dentro = document.createElement('div'); posto.append(dentro); ultimo.append(posto);
+  let api; try { api = await caricaSpotify(); } catch(_) { rapporto(); return; }
+  api.createController(dentro, {uri: 'spotify:track:' + id, width: '100%', height: 80}, ctl => {
+    let iniziato = false, fatto = false;
+    const via = () => { if (fatto) return; fatto = true; try { ctl.pause(); } catch(_) {} diag('sveglia: musica in pausa, parte il rapporto');
+      rapporto(() => setTimeout(() => { try { ctl.resume(); } catch(_) {} }, 400)); };
+    ctl.addListener('playback_update', e => { const d = e.data || {};
+      if (!iniziato && !d.isPaused && d.position > 0){ iniziato = true; diag('sveglia: musica partita'); setTimeout(via, 14000); } });   // 14 secondi di riff, poi Jarvis
+    ctl.addListener('ready', () => { try { ctl.play(); } catch(_) {} });
+    // se il telefono non lascia partire la musica da sola, basta toccare ▶ nel lettore; se non la tocca, il rapporto parte comunque
+    setTimeout(() => { if (!iniziato && !fatto){ diag('sveglia: musica non partita da sola'); messaggio('x', 'SISTEMA', 'Tocchi ▶ nel lettore per la musica: il rapporto parte comunque.'); } }, 3000);
+    setTimeout(() => { if (!iniziato) via(); }, 9000);
+  });
 }
 let esitoComando = null;
 function ritornoComando(e){ const h = location.hash; if (!/^#comando-/.test(h)) return;
