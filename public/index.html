@@ -773,7 +773,7 @@ function suona(url, mio){ return new Promise(ok => {
     fine(false); }, 1200); };
   a.ontimeupdate = avanza; a.onended = () => { avanza(); fine(true); }; a.onerror = () => forse('errore audio');
   a.play().then(() => setTimeout(avanza, 300)).catch(e => forse(e && e.name || 'play rifiutato')); }); }
-function fermaVoce(){ turnoVoce++; if (vocePagina){ vocePagina.pause(); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+function fermaVoce(){ turnoVoce++; staParlando = false; if (vocePagina){ vocePagina.pause(); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
 let ultimoDetto = '', ultimoInvio = {t: '', ms: 0};
 const normale = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -781,8 +781,11 @@ function eco(t){ const n = normale(t); if (n.length < 4 || !ultimoDetto) return 
   if (ultimoDetto.includes(n)) return true;
   const p = n.split(' '), uguali = p.filter(x => ultimoDetto.includes(x)).length; return p.length >= 3 && uguali / p.length > 0.8; }
 async function parla(testo){
-  const mio = ++turnoVoce; ultimoDetto = normale(testo);
-  const fine = () => { if (mio !== turnoVoce) return; if (stato === 'parla' || stato === 'elabora') imposta('standby');
+  const mio = ++turnoVoce; ultimoDetto = normale(testo); staParlando = true;
+  // su iPhone, finché il microfono è acceso l'audio esce muto: prima lo spengo e lascio all'iPhone il tempo di tornare in riproduzione
+  if (micAcceso){ diag('microfono acceso: lo spengo prima di parlare'); try { rec && rec.abort(); } catch(_) {} try { sveglia && sveglia.abort(); } catch(_) {} micAcceso = false; await new Promise(r => setTimeout(r, 450)); if (mio !== turnoVoce) return; }
+  else if (Date.now() - micSpentoAlle < 400) await new Promise(r => setTimeout(r, 400 - (Date.now() - micSpentoAlle)));
+  const fine = () => { if (mio !== turnoVoce) return; staParlando = false; if (stato === 'parla' || stato === 'elabora') imposta('standby');
     if (dopoParlato){ const f = dopoParlato; dopoParlato = null; f(); } };
   imposta('standby');
   if (vocePagina) vocePagina.pause(); if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -852,7 +855,7 @@ SUGGERIMENTI.forEach(s => { const b = document.createElement('button'); b.type =
 
 // ===== Microfono (Chrome, Edge, Safari) =====
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, ascoltoContinuo = false, sveglia = null;
+let rec = null, ascoltoContinuo = false, sveglia = null, micAcceso = false, micSpentoAlle = 0, staParlando = false;
 // Conversazione continua: un tocco su Parla, poi Jarvis ascolta, risponde e torna ad ascoltare da solo
 let conversazione = false, silenzi = 0, timerConversazione = null;
 const FINE_CONVERSAZIONE = /^(?:jarvis[, ]+)?(grazie(?: jarvis)?|basta(?: così)?|a dopo|fine|stop|ho finito|è tutto|puoi andare|chiudi)[.! ]*$/i;
@@ -868,7 +871,7 @@ function ascoltaUnaVolta(){
   if (!SR){ messaggio('x','SISTEMA','Il microfono funziona con Chrome, Edge o Safari.'); chiudiConversazione(); return; }
   fermaVoce();
   rec = new SR(); rec.lang = 'it-IT'; rec.interimResults = true; rec.continuous = false; let inviato = false;
-  rec.onstart = () => { imposta('ascolto'); };
+  rec.onstart = () => { micAcceso = true; imposta('ascolto'); };
   rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; $('q').value = t;
     if (e.results[e.results.length-1].isFinal && !inviato){ inviato = true; $('q').value = ''; silenzi = 0;
       if (conversazione && eco(t)){ setTimeout(() => { if (conversazione) ascoltaUnaVolta(); }, 300); return; }      // era la voce di Jarvis: riascolto
@@ -877,8 +880,9 @@ function ascoltaUnaVolta(){
       invia(t); } };
   rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){ messaggio('x','SISTEMA', avvioAuto && !audioPronto ? 'Tocchi «Parla» per iniziare a parlare con Jarvis.' : 'Consenta il microfono al browser per questo sito.'); avvioAuto = false; chiudiConversazione(); } };
   rec.onend = () => {
+    micAcceso = false; micSpentoAlle = Date.now();
     if (stato === 'ascolto') imposta('standby');
-    if (inviato) return;
+    if (inviato || staParlando) return;                       // mentre Jarvis parla il microfono resta spento
     if (conversazione){
       if (++silenzi >= 3){ chiudiConversazione('Resto a disposizione, ' + chiamata() + '. Tocchi Parla quando vuole.'); return; }
       setTimeout(() => { if (conversazione) ascoltaUnaVolta(); }, 250); return;                     // pausa di silenzio: riascolto
