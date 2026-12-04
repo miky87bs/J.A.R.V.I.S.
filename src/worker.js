@@ -8,6 +8,7 @@ import { TEAM, AGENTI } from "./azienda.js";
 import { creaPDF } from "./pdf.js";
 import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, trascrivi } from "./collegamenti.js";
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
+import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
 
@@ -764,7 +765,30 @@ export class Regista {
     });
   }
 
+  // Proposte preparate su richiesta del titolare (per esempio il Team IA): entrano una volta sola tra le proposte da approvare
+  async seminaProposte() {
+    const db = this.db, fatti = (await db.get("semi")) || [];
+    for (const s of PROPOSTE_PRONTE) {
+      if (fatti.includes(s.seme)) continue;
+      fatti.push(s.seme); await db.put("semi", fatti);
+      const az = await organigramma(this.env);
+      if (az.team.some(t => t.id === s.team.id || norm(t.nome).trim() === norm(s.team.nome).trim())) continue;   // c'è già
+      const usati = new Set(az.agenti.map(a => norm(a.nome).trim())), liberi = COLORI_TEAM.filter(c => !az.team.some(t => t.colore === c));
+      const team = { ...s.team, colore: liberi[0] || COLORI_TEAM[az.team.length % COLORI_TEAM.length] };
+      const agenti = s.agenti.filter(a => !usati.has(norm(a.nome).trim())).map(a => ({ id: null, nome: a.nome, ruolo: a.ruolo, team: team.id, capo: !!a.capo, istruzioni: a.istruzioni }));
+      if (!agenti.some(a => a.capo) && agenti[0]) agenti[0].capo = true;
+      const prop = { id: idNuovo(), tipo: "team", richiesta: s.richiesta, motivo: s.motivo, team, agenti, stato: "attesa", progetto: null, creata: oraItalia().breve };
+      const proposte = (await db.get("proposte")) || []; proposte.unshift(prop); await db.put("proposte", proposte.slice(0, 50));
+      const testo = `🧑‍💼 Jarvis propone: ${descriviProposta(prop)}.\n${prop.motivo}\n\nI dettagli di ogni agente sono nell'Azienda.`;
+      const conf = (await db.get("telegram")) || {};
+      if (conf.chatId && this.env.TELEGRAM_BOT_TOKEN) await tg(this.env, "sendMessage", { chat_id: conf.chatId, text: testo.slice(0, 4000),
+        reply_markup: { inline_keyboard: [[{ text: "✅ Approva", callback_data: `p:${prop.id}:1` }, { text: "❌ Rifiuta", callback_data: `p:${prop.id}:0` }]] } });
+      await this.inFilaMem(async () => { const a = { ...AGENDA_VUOTA(), ...((await db.get("agenda")) || {}) }; a.avvisi.push({ id: Date.now(), testo, tipo: "proposta" }); a.avvisi = a.avvisi.slice(-30); await db.put("agenda", a); });
+    }
+  }
+
   async tick() {                                          // l'orologio: chiamato da Cloudflare ogni minuto
+    await this.seminaProposte().catch(e => console.log("semi", e.message));
     const env = this.env, db = this.db, k = kit(), ora = adesso();
     const lavori = await this.inFilaMem(async () => {
       const a = { ...AGENDA_VUOTA(), ...((await db.get("agenda")) || {}) }, out = { promemoria: [], briefing: [], sentinelle: [], ricorrenti: [] };
