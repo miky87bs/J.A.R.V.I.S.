@@ -281,6 +281,7 @@ textarea.campo{min-height:90px;resize:vertical}
       <label class="fila" style="font:500 17px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:10px"><input type="checkbox" id="effettoVoce" style="width:22px;height:22px;accent-color:var(--c1)"> Effetto olografico (leggero riverbero digitale)</label>
       <button type="button" class="pieno" id="provaVoce">Ascolta</button>
       <p class="vuoto">La voce naturale usa la chiave Gemini; senza, Jarvis parla con la voce del browser.</p>
+      <details style="margin-top:8px"><summary>Diagnostica voce</summary><pre id="voDiag" style="white-space:pre-wrap;font-size:13px;margin:6px 0 0;opacity:.8">Nessun evento ancora.</pre></details>
     </section>
     <section class="panel" style="display:grid;gap:10px;margin-top:12px">
       <h3 style="margin:0">PROTOCOLLO SVEGLIA</h3>
@@ -530,7 +531,8 @@ function pezziVoce(t){                                    // frasi raggruppate i
 }
 async function audioDi(testo){
   const r = await fetch('/api/voce', {method: 'POST', headers: {'content-type': 'application/json', 'x-jarvis-chiave': chiave}, body: JSON.stringify({testo, voce: IMPOSTAZIONI.voce})});
-  if (!r.ok) throw new Error('voce'); return URL.createObjectURL(await r.blob());
+  if (!r.ok){ let m = ''; try { m = (await r.json()).errore || ''; } catch(_) {} diag('voce di Jarvis non disponibile (' + r.status + (m ? ': ' + m : '') + ')'); throw new Error('voce'); }
+  return URL.createObjectURL(await r.blob());
 }
 // effetto "olografico": la voce passa per filtri leggeri, un'eco metallica cortissima e un velo di riverbero
 let AC = null, catena = null;
@@ -557,16 +559,23 @@ function preparaEffetto(a){
     return true;
   } catch(_) { return false; }
 }
+// Diagnostica della voce: le ultime cose successe, visibili nel tasto Voce
+const DIAG_VOCE = [];
+function diag(t){ DIAG_VOCE.push(new Date().toLocaleTimeString('it-IT') + ' ' + t); if (DIAG_VOCE.length > 12) DIAG_VOCE.shift(); const el = document.getElementById('voDiag'); if (el) el.textContent = DIAG_VOCE.join('\n'); }
 function suona(url, mio){ return new Promise(ok => {
   const a = vocePagina || (vocePagina = new Audio()); a.src = url;
   if (IMPOSTAZIONI.effetto || catena) preparaEffetto(a);
+  if (AC && AC.state === 'suspended') AC.resume().catch(() => {});
   let partito = false, chiuso = false;
-  const segna = () => { partito = true; vocePartita = mio; try { speechSynthesis.cancel(); } catch(_) {} if (mio === turnoVoce) imposta('parla'); };
-  const fine = v => { if (chiuso) return; chiuso = true; a.onended = a.onerror = a.onplaying = null; setTimeout(() => URL.revokeObjectURL(url), 1000); ok(v || partito); };
-  // iPhone a volte segnala un errore anche se l'audio sta suonando: prima di arrendermi controllo davvero
-  const forse = () => setTimeout(() => { if (chiuso) return; if (!a.paused && a.currentTime > 0){ segna(); const resta = Math.max(0, (a.duration || 60) - a.currentTime) * 1000 + 800; setTimeout(() => fine(true), isFinite(resta) ? resta : 60000); } else { a.pause(); fine(false); } }, 700);
-  a.onplaying = segna; a.onended = () => fine(true); a.onerror = forse;
-  a.play().then(segna).catch(forse); }); }
+  // "partito" solo quando l'audio avanza davvero: gli eventi dell'iPhone non bastano
+  const avanza = () => { if (a.currentTime > 0.15 && !partito){ partito = true; vocePartita = mio; try { speechSynthesis.cancel(); } catch(_) {} if (mio === turnoVoce) imposta('parla'); diag('voce di Jarvis in riproduzione'); } };
+  const fine = v => { if (chiuso) return; chiuso = true; a.onended = a.onerror = null; setTimeout(() => URL.revokeObjectURL(url), 1000); ok(v || partito); };
+  const forse = motivo => { diag('segnale di errore: ' + motivo); setTimeout(() => { if (chiuso) return; avanza();
+    if (partito) return;                                                 // suona davvero: aspetto la fine
+    a.ontimeupdate = () => { if (a.currentTime > 0.15){ a.pause(); diag('audio partito in ritardo: fermato per non sovrapporsi'); } };
+    fine(false); }, 1200); };
+  a.ontimeupdate = avanza; a.onended = () => { avanza(); fine(true); }; a.onerror = () => forse('errore audio');
+  a.play().then(() => setTimeout(avanza, 300)).catch(e => forse(e && e.name || 'play rifiutato')); }); }
 function fermaVoce(){ turnoVoce++; if (vocePagina){ vocePagina.pause(); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
 let ultimoDetto = '', ultimoInvio = {t: '', ms: 0};
@@ -593,8 +602,7 @@ async function parla(testo){
       fine(); return;
     } catch(_) {
       if (mio !== turnoVoce) return;
-      if (i === 0) voceGemini = false;                   // voce di Jarvis non disponibile: per ora uso quella del browser
-      setTimeout(() => { voceGemini = true; }, 10 * 60000);
+      if (i === 0){ voceGemini = false; setTimeout(() => { voceGemini = true; }, 2 * 60000); }   // voce di Jarvis non disponibile: per 2 minuti uso quella del telefono
       testo = pezzi.slice(i).join(' ');
     }
   }
@@ -603,6 +611,7 @@ async function parla(testo){
 let vocePartita = 0;
 function voceBrowser(testo, mio, fine){
   if (!('speechSynthesis' in window) || vocePartita === mio || mio !== turnoVoce){ fine(); return; }   // mai due voci per la stessa risposta
+  diag('uso la voce del telefono');
   if (vocePagina && !vocePagina.paused) vocePagina.pause();
   const u = new SpeechSynthesisUtterance(testo.replace(/[*#_`>|]/g,'')); u.lang = 'it-IT'; u.rate = VELOCITA_VOCE; u.pitch = TONO_VOCE;
   const v = vocePreferita(); if (v) u.voice = v;
@@ -610,6 +619,7 @@ function voceBrowser(testo, mio, fine){
   let sicura = setTimeout(controlla, 3000);              // se il browser blocca la voce non arriva nessun avviso (ma se sta parlando aspetto)
   u.onstart = () => { clearTimeout(sicura); if (mio === turnoVoce) imposta('parla'); sicura = setTimeout(fine, 20000 + testo.length * 120); };
   u.onend = u.onerror = () => { clearTimeout(sicura); fine(); };
+  u.onerror = e => { clearTimeout(sicura); diag('voce del telefono: errore ' + (e && e.error || '')); fine(); };
   try { speechSynthesis.speak(u); } catch(_) { fine(); }
 }
 // iPhone e iPad sbloccano l'audio solo dopo un tocco: lo "accendo" al primo tocco, in silenzio
