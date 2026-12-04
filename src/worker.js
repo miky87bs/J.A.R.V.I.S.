@@ -1463,12 +1463,20 @@ const REGIA_VOCE = "# AUDIO PROFILE: J.A.R.V.I.S.\nAn artificial intelligence th
   "warm but never emotional, never theatrical. Pace: measured and fluid, with short elegant pauses at commas.\n" +
   "Speak only the text after the TRANSCRIPT heading. Never read these notes aloud.\n\n#### TRANSCRIPT\n";
 
-// Testi lunghi: li divido in frasi, genero i pezzi in parallelo e li unisco in un solo file audio
+// Testi lunghi (rapporto della sveglia): una sola richiesta per tutto il testo, perché la quota gratuita della voce è di poche richieste al minuto.
+// Se non basta, provo a pezzi uno alla volta, aspettando un attimo tra un pezzo e l'altro.
 async function voceLunga(env, testo, ctx, scelta) {
+  const intero = await voce(env, testo, ctx, scelta, 4000);
+  if (intero.ok || intero.status === 429) return intero;          // con il limite raggiunto, riprovare a pezzi peggiora solo le cose
   const frasi = testo.replace(/\s+/g, " ").match(/[^.!?]+[.!?]*/g) || [testo], pezzi = [];
-  for (const f of frasi) { if (pezzi.length && (pezzi[pezzi.length - 1] + f).length < 600) pezzi[pezzi.length - 1] += f; else pezzi.push(f); }
-  const audio = await Promise.all(pezzi.map(p => voce(env, p, ctx, scelta).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null)));
-  if (audio.some(a => !a)) return json({ errore: "Voce non disponibile." }, 503);
+  for (const f of frasi) { if (pezzi.length && (pezzi[pezzi.length - 1] + f).length < 650) pezzi[pezzi.length - 1] += f; else pezzi.push(f); }
+  const audio = [];
+  for (const p of pezzi) {
+    let r = await voce(env, p, ctx, scelta);
+    if (!r.ok) { await new Promise(x => setTimeout(x, 4000)); r = await voce(env, p, ctx, scelta); }
+    if (!r.ok) return r;                                   // porta il motivo vero (es. limite raggiunto)
+    audio.push(await r.arrayBuffer());
+  }
   const frequenza = new DataView(audio[0]).getUint32(24, true), pcm = new Uint8Array(audio.reduce((n, a) => n + a.byteLength - 44, 0));
   let o = 0; for (const a of audio) { pcm.set(new Uint8Array(a, 44), o); o += a.byteLength - 44; }
   return new Response(inWav(pcm, frequenza), { headers: { "content-type": "audio/wav" } });
@@ -1482,19 +1490,20 @@ function inWav(pcm, frequenza) {
   const out = new Uint8Array(44 + pcm.length); out.set(new Uint8Array(h.buffer)); out.set(pcm, 44); return out;
 }
 
-async function voce(env, testo, ctx, scelta) {
-  testo = pulisci(testo, 700).replace(/[*#_`>|]/g, "").trim();
-  if (!testo || !env.GEMINI_API_KEY) return json({ errore: "Voce non disponibile." }, 503);
+async function voce(env, testo, ctx, scelta, massimo = 700) {
+  testo = pulisci(testo, massimo).replace(/[*#_`>|]/g, "").trim();
+  if (!testo || !env.GEMINI_API_KEY) return json({ errore: !testo ? "Niente da dire." : "Voce non disponibile: manca la chiave Gemini." }, 503);
   const nome = VOCI_JARVIS.includes(scelta) ? scelta : (env.VOCE_GEMINI || "Charon");
   const impronta = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nome + "|" + testo)))].map(b => b.toString(16).padStart(2, "0")).join("");
   const chiave = new Request("https://voce.jarvis/" + impronta), cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const c = await cache.match(chiave); if (c) return c; }        // frasi già dette: audio pronto, nessuna chiamata
   const corpo = JSON.stringify({ contents: [{ parts: [{ text: REGIA_VOCE + testo }] }],
     generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: nome } } } } });
+  const esiti = [];
   for (const modello of env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI) {
     try {
       const r = await fetch(GEMINI_URL + modello + ":generateContent", { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: corpo });
-      if (!r.ok) { console.log("Voce", modello, r.status); continue; }
+      if (!r.ok) { console.log("Voce", modello, r.status); esiti.push(r.status); continue; }
       const parte = (await r.json()).candidates?.[0]?.content?.parts?.find(x => x.inlineData);
       if (!parte) continue;
       const bin = atob(parte.inlineData.data), pcm = new Uint8Array(bin.length);
@@ -1505,7 +1514,8 @@ async function voce(env, testo, ctx, scelta) {
       return risposta;
     } catch (e) { console.log("Voce errore", modello, e.message); }
   }
-  return json({ errore: "Voce non disponibile in questo momento." }, 503);
+  const limite = esiti.includes(429);
+  return json({ errore: limite ? "Voce non disponibile: raggiunto il limite gratuito di Google per la voce (si azzera nel giro di un minuto, o domani se è quello giornaliero)." : "Voce non disponibile in questo momento (" + (esiti.join(", ") || "nessuna risposta") + ")." }, limite ? 429 : 503);
 }
 
 // ============================================================================================ PORTA ===
