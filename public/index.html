@@ -560,13 +560,19 @@ function preparaEffetto(a){
 function suona(url, mio){ return new Promise(ok => {
   const a = vocePagina || (vocePagina = new Audio()); a.src = url;
   if (IMPOSTAZIONI.effetto || catena) preparaEffetto(a);
-  const fine = v => { a.onended = a.onerror = null; URL.revokeObjectURL(url); ok(v); };
-  a.onended = () => fine(true); a.onerror = () => fine(false);
-  a.play().then(() => { if (mio === turnoVoce) imposta('parla'); }).catch(() => fine(false)); }); }
+  let partito = false;
+  const fine = v => { a.onended = a.onerror = a.onplaying = null; URL.revokeObjectURL(url); ok(v || partito); };   // se ha già parlato, non ripeto con un'altra voce
+  a.onplaying = () => { partito = true; }; a.onended = () => fine(true); a.onerror = () => fine(false);
+  a.play().then(() => { partito = true; if (mio === turnoVoce) imposta('parla'); }).catch(() => { if (!partito) a.pause(); fine(false); }); }); }
 function fermaVoce(){ turnoVoce++; if (vocePagina){ vocePagina.pause(); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
+let ultimoDetto = '', ultimoInvio = {t: '', ms: 0};
+const normale = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+function eco(t){ const n = normale(t); if (n.length < 4 || !ultimoDetto) return false;
+  if (ultimoDetto.includes(n)) return true;
+  const p = n.split(' '), uguali = p.filter(x => ultimoDetto.includes(x)).length; return p.length >= 3 && uguali / p.length > 0.8; }
 async function parla(testo){
-  const mio = ++turnoVoce;
+  const mio = ++turnoVoce; ultimoDetto = normale(testo);
   const fine = () => { if (mio !== turnoVoce) return; if (stato === 'parla' || stato === 'elabora') imposta('standby');
     if (dopoParlato){ const f = dopoParlato; dopoParlato = null; f(); } };
   imposta('standby');
@@ -595,7 +601,8 @@ function voceBrowser(testo, mio, fine){
   if (!('speechSynthesis' in window)){ fine(); return; }
   const u = new SpeechSynthesisUtterance(testo.replace(/[*#_`>|]/g,'')); u.lang = 'it-IT'; u.rate = VELOCITA_VOCE; u.pitch = TONO_VOCE;
   const v = vocePreferita(); if (v) u.voice = v;
-  let sicura = setTimeout(fine, 3000);                   // se il browser blocca la voce non arriva nessun avviso
+  const controlla = () => { if (speechSynthesis.speaking || speechSynthesis.pending) sicura = setTimeout(controlla, 1000); else fine(); };
+  let sicura = setTimeout(controlla, 3000);              // se il browser blocca la voce non arriva nessun avviso (ma se sta parlando aspetto)
   u.onstart = () => { clearTimeout(sicura); if (mio === turnoVoce) imposta('parla'); sicura = setTimeout(fine, 20000 + testo.length * 120); };
   u.onend = u.onerror = () => { clearTimeout(sicura); fine(); };
   try { speechSynthesis.speak(u); } catch(_) { fine(); }
@@ -613,6 +620,8 @@ function messaggio(chi, nome, testo, colore, fonti){ const box = $('storico'), d
     fonti.filter(x => /^https:\/\//.test(x.url)).slice(0, 5).forEach(x => { const a = document.createElement('a'); a.href = x.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '↗ ' + x.titolo; f.append(a); }); d.append(f); } box.append(d); while (box.children.length > 60) box.firstChild.remove(); box.scrollTop = box.scrollHeight; }
 async function invia(testo){
   testo = testo.trim(); if (!testo) return;
+  if (normale(testo) === ultimoInvio.t && Date.now() - ultimoInvio.ms < 5000) return;
+  ultimoInvio = {t: normale(testo), ms: Date.now()};
   messaggio('io', '', testo); imposta('elabora');
   try {
     const d = await api('chat', {messaggio: testo, agente: attivo ? attivo.id : null});
@@ -650,8 +659,9 @@ function ascoltaUnaVolta(){
   rec.onstart = () => { imposta('ascolto'); };
   rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript; $('q').value = t;
     if (e.results[e.results.length-1].isFinal && !inviato){ inviato = true; $('q').value = ''; silenzi = 0;
+      if (conversazione && eco(t)){ setTimeout(() => { if (conversazione) ascoltaUnaVolta(); }, 300); return; }      // era la voce di Jarvis: riascolto
       if (conversazione && FINE_CONVERSAZIONE.test(t.trim())){ messaggio('io', '', t); chiudiConversazione('A sua disposizione, ' + chiamata() + '.'); return; }
-      if (conversazione) dopoParlato = () => { if (conversazione) setTimeout(ascoltaUnaVolta, 350); };
+      if (conversazione) dopoParlato = () => { if (conversazione) setTimeout(ascoltaUnaVolta, 700); };
       invia(t); } };
   rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){ messaggio('x','SISTEMA','Consenta il microfono al browser per questo sito.'); chiudiConversazione(); } };
   rec.onend = () => {
@@ -674,12 +684,12 @@ $('m').onclick = () => {
 function attendiNome(){
   if (!SR || !ascoltoContinuo) return;
   sveglia = new SR(); sveglia.lang = 'it-IT'; sveglia.continuous = true; sveglia.interimResults = true;
-  sveglia.onresult = e => { const t = e.results[e.results.length-1][0].transcript.toLowerCase();
+  sveglia.onresult = e => { if (conversazione || !e.results[e.results.length-1].isFinal) return; const t = e.results[e.results.length-1][0].transcript.toLowerCase();
     if (/(jarvis|giarvis|jervis|yarvis)/.test(t)){ sveglia.onend = null; try { sveglia.stop(); } catch(_) {}
       const resto = t.replace(/.*?(jarvis|giarvis|jervis|yarvis)[,\s]*/, '').trim();
       if (e.results[e.results.length-1].isFinal && resto.split(' ').length > 2){ dopoParlato = attendiNome; invia(resto); }
       else { conversazione = true; silenzi = 0; aggiornaTastoParla(); dopoParlato = () => { if (conversazione) ascoltaUnaVolta(); }; parla('Sì, '+chiamata()+'?'); } } };
-  sveglia.onend = () => { if (ascoltoContinuo && stato !== 'parla' && stato !== 'elabora') setTimeout(attendiNome, 300); };
+  sveglia.onend = () => { if (ascoltoContinuo && !conversazione && stato !== 'parla' && stato !== 'elabora') setTimeout(attendiNome, 300); };
   try { sveglia.start(); } catch(_) {}
 }
 $('w').onclick = () => { ascoltoContinuo = !ascoltoContinuo; $('w').setAttribute('aria-pressed', ascoltoContinuo); $('w').classList.toggle('pieno', ascoltoContinuo);
