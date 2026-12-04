@@ -508,7 +508,9 @@ let dopoParlato = null;
 // Due voci: quella di Jarvis (Gemini, naturale, generata sul server) e, di riserva, quella del browser.
 let vocePagina = null, turnoVoce = 0, voceGemini = true;
 const VOCI = {Alnilam:'Alnilam · deciso', Charon:'Charon · pacato', Iapetus:'Iapetus · nitido', Algieba:'Algieba · vellutato', Gacrux:'Gacrux · maturo', Orus:'Orus · fermo'};
-const IMPOSTAZIONI = (() => { try { return Object.assign({voce: 'Algieba', effetto: true}, JSON.parse(localStorage.getItem('jarvis_voce') || '{}')); } catch(_) { return {voce: 'Algieba', effetto: true}; } })();
+const IMPOSTAZIONI = (() => { try { const s = Object.assign({voce: 'Charon', effetto: true}, JSON.parse(localStorage.getItem('jarvis_voce') || '{}'));
+  if (!s.charon){ s.voce = 'Charon'; s.charon = true; localStorage.setItem('jarvis_voce', JSON.stringify(s)); }   // 4/12: il titolare ha scelto Charon
+  return s; } catch(_) { return {voce: 'Charon', effetto: true}; } })();
 const salvaImpostazioni = () => { try { localStorage.setItem('jarvis_voce', JSON.stringify(IMPOSTAZIONI)); } catch(_) {} };
 function disegnaVoci(){ $('sceltaVoce').replaceChildren(...Object.entries(VOCI).map(([k, v]) => { const b = document.createElement('button'); b.type = 'button';
   b.textContent = v; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === IMPOSTAZIONI.voce); b.className = k === IMPOSTAZIONI.voce ? 'pieno' : '';

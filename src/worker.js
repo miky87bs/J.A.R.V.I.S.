@@ -1483,7 +1483,7 @@ function inWav(pcm, frequenza) {
 async function voce(env, testo, ctx, scelta) {
   testo = pulisci(testo, 700).replace(/[*#_`>|]/g, "").trim();
   if (!testo || !env.GEMINI_API_KEY) return json({ errore: "Voce non disponibile." }, 503);
-  const nome = VOCI_JARVIS.includes(scelta) ? scelta : (env.VOCE_GEMINI || "Algieba");
+  const nome = VOCI_JARVIS.includes(scelta) ? scelta : (env.VOCE_GEMINI || "Charon");
   const impronta = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nome + "|" + testo)))].map(b => b.toString(16).padStart(2, "0")).join("");
   const chiave = new Request("https://voce.jarvis/" + impronta), cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const c = await cache.match(chiave); if (c) return c; }        // frasi già dette: audio pronto, nessuna chiamata

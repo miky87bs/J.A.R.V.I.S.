@@ -22,7 +22,7 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Pagina Memoria**: vedi, correggi, aggiungi o cancelli tutto; puoi spegnere l'apprendimento automatico.
 - **Incarichi passati**: Jarvis e gli agenti consultano le relazioni archiviate per non rifare lo stesso lavoro.
 - **Voce**: con la chiave Gemini Jarvis parla con una voce naturale: dal tasto *Voce* scegli tra 6 timbri e attivi l'effetto olografico (default con la variabile `VOCE_GEMINI`,
-  per esempio `Algieba` o `Charon`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
+  predefinita `Charon`, oppure per esempio `Algieba`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
 - **Conversazione continua**: tocchi *Parla* una volta; Jarvis ascolta, risponde e si rimette ad ascoltare da solo.
   Si chiude con «grazie Jarvis», «basta così», «a dopo», con tre pause di silenzio o toccando *Stop*.
 - **Protocollo sveglia**: dica «Sveglia Jarvis» (oppure «stato dei sistemi»): parte il brano scelto e Jarvis fa il rapporto
