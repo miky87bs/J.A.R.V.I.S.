@@ -59,8 +59,8 @@ export async function cercaWeb(env, domanda) {
 
 // ----------------------------------------------------------------------------- Google (Apps Script) ---
 // Lo script gratuito sul tuo account Google (file google/Codice.gs) legge la posta e il calendario per Jarvis.
-// Posta e calendario: solo lettura più la creazione di eventi confermati. Nessuna azione di cancellazione esiste o può partire da qui.
-const AZIONI_GOOGLE = ["prova", "posta", "eventi", "crea_evento"];
+// Posta e calendario: lettura, eventi confermati e BOZZE di email (mai inviate). Nessuna azione di invio o cancellazione esiste o può partire da qui.
+const AZIONI_GOOGLE = ["prova", "posta", "eventi", "crea_evento", "bozza"];
 export async function google(env, azione, parametri = {}) {
   if (!AZIONI_GOOGLE.includes(azione)) return { errore: "Azione non consentita su Google." };
   if (!env.GOOGLE_SCRIPT_URL || !env.GOOGLE_SCRIPT_TOKEN) return { errore: "Google non è collegato." };
@@ -68,7 +68,9 @@ export async function google(env, azione, parametri = {}) {
   const q = new URLSearchParams({ token: env.GOOGLE_SCRIPT_TOKEN, azione });
   for (const [k, v] of Object.entries(parametri)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
   try {
-    const r = await fetch(env.GOOGLE_SCRIPT_URL + "?" + q.toString(), { redirect: "follow" });
+    const r = azione === "bozza"                                   // testo lungo: va nel corpo della richiesta
+      ? await fetch(env.GOOGLE_SCRIPT_URL, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(Object.fromEntries(q)), redirect: "follow" })
+      : await fetch(env.GOOGLE_SCRIPT_URL + "?" + q.toString(), { redirect: "follow" });
     const testo = await r.text();
     try { return JSON.parse(testo); } catch { return { errore: "Lo script Google non ha risposto correttamente (controlla che sia distribuito come applicazione web)." }; }
   } catch (e) { return { errore: "Google non risponde: " + e.message }; }

@@ -11,23 +11,38 @@
  *      GOOGLE_SCRIPT_URL   = l'URL /exec
  *      GOOGLE_SCRIPT_TOKEN = la parola segreta
  *
- * Lo script legge la posta e il calendario e può creare eventi: non invia email e NON CANCELLA, archivia o modifica niente.
+ * Lo script legge la posta e il calendario, può creare eventi e preparare BOZZE di email.
+ * Non invia email e NON CANCELLA, archivia o modifica niente: le bozze le rilegge e le invia lei da Gmail.
  * Le sole azioni possibili sono quelle in AZIONI_CONSENTITE: qualunque altra richiesta viene rifiutata.
+ *
+ * Aggiornamento: quando Jarvis dice che lo script è vecchio, incolli di nuovo tutto il file (tenendo la sua PAROLA_SEGRETA),
+ * salvi, poi "Esegui il deployment" → "Gestisci deployment" → matita → Versione: "Nuova versione" → "Esegui il deployment".
  */
+
+const VERSIONE = 2;
 
 const PAROLA_SEGRETA = 'SCRIVI-QUI-UNA-PAROLA-LUNGA-E-SEGRETA';
 
-const AZIONI_CONSENTITE = ['prova', 'posta', 'eventi', 'crea_evento'];
+const AZIONI_CONSENTITE = ['prova', 'posta', 'eventi', 'crea_evento', 'bozza'];
 
-function doGet(e) {
-  const p = (e && e.parameter) || {};
+// Le bozze arrivano con POST (il testo può essere lungo); tutto il resto con GET
+function doPost(e) {
+  let corpo = {};
+  try { corpo = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { return risposta({ errore: 'Richiesta non valida.' }); }
+  return gestisci(corpo);
+}
+
+function doGet(e) { return gestisci((e && e.parameter) || {}); }
+
+function gestisci(p) {
   if (PAROLA_SEGRETA.indexOf('SCRIVI-QUI') === 0 || p.token !== PAROLA_SEGRETA) return risposta({ errore: 'Parola segreta non valida.' });
   if (AZIONI_CONSENTITE.indexOf(p.azione) < 0) return risposta({ errore: 'Azione non consentita: lo script non cancella né modifica nulla.' });
   try {
-    if (p.azione === 'prova') return risposta({ ok: true, account: Session.getActiveUser().getEmail() });
+    if (p.azione === 'prova') return risposta({ ok: true, versione: VERSIONE, account: Session.getActiveUser().getEmail() });
     if (p.azione === 'posta') return risposta(posta(p));
     if (p.azione === 'eventi') return risposta(eventi(p));
     if (p.azione === 'crea_evento') return risposta(creaEvento(p));
+    if (p.azione === 'bozza') return risposta(bozza(p));
     return risposta({ errore: 'Azione sconosciuta.' });
   } catch (err) {
     return risposta({ errore: String(err) });
@@ -46,6 +61,7 @@ function posta(p) {
     email: discussioni.map(function (t) {
       const m = t.getMessages().pop();
       return {
+        id: t.getId(),
         da: m.getFrom(),
         oggetto: t.getFirstMessageSubject(),
         data: m.getDate().toISOString(),
@@ -60,9 +76,18 @@ function posta(p) {
 function eventi(p) {
   const inizio = p.da ? new Date(p.da) : new Date();
   const fine = p.a ? new Date(p.a) : new Date(inizio.getTime() + (Number(p.giorni) || 7) * 86400000);
+  // tutti=1: anche gli altri calendari (compleanni, festività, calendari condivisi)
+  const calendari = p.tutti ? CalendarApp.getAllCalendars() : [CalendarApp.getDefaultCalendar()];
+  let lista = [];
+  calendari.forEach(function (cal) {
+    try { lista = lista.concat(cal.getEvents(inizio, fine).map(function (ev) { return { ev: ev, calendario: cal.getName() }; })); } catch (err) {}
+  });
+  lista.sort(function (a, b) { return a.ev.getStartTime() - b.ev.getStartTime(); });
   return {
-    eventi: CalendarApp.getDefaultCalendar().getEvents(inizio, fine).map(function (ev) {
+    eventi: lista.slice(0, 100).map(function (x) {
+      const ev = x.ev;
       return {
+        calendario: x.calendario,
         titolo: ev.getTitle(),
         inizio: ev.getStartTime().toISOString(),
         fine: ev.getEndTime().toISOString(),
@@ -79,4 +104,19 @@ function creaEvento(p) {
   const fine = p.fine ? new Date(p.fine) : new Date(inizio.getTime() + 3600000);
   const ev = CalendarApp.getDefaultCalendar().createEvent(p.titolo, inizio, fine, { location: p.luogo || '', description: p.descrizione || '' });
   return { ok: true, id: ev.getId(), inizio: ev.getStartTime().toISOString() };
+}
+
+// Prepara una bozza (risposta a una discussione o nuova email). Non la invia mai.
+function bozza(p) {
+  const testo = String(p.testo || '').slice(0, 20000);
+  if (!testo) return { errore: 'Manca il testo della bozza.' };
+  if (p.thread) {
+    const t = GmailApp.getThreadById(String(p.thread));
+    if (!t) return { errore: 'Discussione non trovata.' };
+    const d = t.createDraftReply(testo);
+    return { ok: true, id: d.getId(), risposta_a: t.getFirstMessageSubject() };
+  }
+  if (!p.a || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(p.a))) return { errore: 'Manca un indirizzo email valido.' };
+  const d = GmailApp.createDraft(String(p.a), String(p.oggetto || '(senza oggetto)').slice(0, 200), testo);
+  return { ok: true, id: d.getId() };
 }

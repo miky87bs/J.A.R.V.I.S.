@@ -46,6 +46,20 @@ Tutto si fa anche a voce o da Telegram:
 Un orologio di Cloudflare (cron ogni minuto, gratuito) sveglia Jarvis per promemoria, briefing, sentinelle e incarichi ricorrenti.
 Nell'Azienda c'è anche **Parla con la squadra**: entri in sala riunioni e Jarvis chiama gli agenti giusti.
 
+## Jarvis proattivo, protocolli, bozze e plancia
+
+- **Jarvis proattivo** (in *Agenda*, ognuno si spegne a parte): ora di partire per gli appuntamenti con un luogo (tragitto in auto
+  da dove si trova, con OpenStreetMap), pioggia in arrivo, scadenze lette nei documenti (7 giorni, il giorno prima e il giorno stesso),
+  compleanni del calendario. Gli avvisi arrivano su Telegram e nella pagina.
+- **Protocolli** (tasto *Voce*): «Buonanotte Jarvis», «Sono a casa», «Modalità festa», «Protocollo viaggio» e quelli che crea lei:
+  frasi che li avviano, rapporto di Jarvis, musica (link Spotify di brano, album o playlist) e un comando rapido della casa.
+  Dai Comandi Rapidi o dalle automazioni: `GET /api/protocollo/<id>` (testo) e `/api/protocollo/<id>/audio` (voce di Jarvis).
+- **Bozze email**: «rispondi alla mail di Mario dicendo che va bene», «scrivi una mail a …». Jarvis mostra la bozza, si può
+  chiedere di cambiarla («accorciala»), e con «sì» la mette nelle Bozze di Gmail. Non invia mai e non cancella nulla.
+  Serve lo script Google versione 2 (Collegamenti → Gmail → «Prova il collegamento» dice se va aggiornato).
+- **Plancia**: sequenza di avvio con lo stato reale dei sistemi, suoni di sistema (si spengono da *Voce*), pannelli *Prossimo* e
+  *Vita* (sonno, passi, spese, quota della voce); sul telefono una striscia di riepilogo sotto i tasti.
+
 ## Finanze, Salute e Diario
 
 - **Controllo finanziario (tasto *Finanze*)**: dica o scriva «ho speso 23,40 euro da Esselunga», «stipendio di 1.800 euro»,
