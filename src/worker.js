@@ -705,6 +705,8 @@ async function vitaPerBriefing(db, tipo) {
   if (!["sera", "casa"].includes(tipo)) { const t = testoSalute(s, tipo === "settimana" ? 7 : 2); if (t) parti.push("SALUTE (" + (tipo === "settimana" ? "settimana" : "stanotte e ieri") + "):\n" + t); }
   if (f) { const t = testoFinanze({ ...FINANZE_VUOTE(), ...f }); if (t && (tipo !== "sera")) parti.push("FINANZE DEL MESE: " + t.replace(/ Ultimi movimenti:.*$/, "")); }
   if (tipo === "settimana") { const t = testoDiario(voci, 7); if (t) parti.push("DIARIO DELLA SETTIMANA:\n" + t); }
+  const lt = (await db.get("letture")) || {};
+  for (const [n, v] of Object.entries(lt)) { const u = v[v.length - 1]; if (u && ["sera", "mattina"].includes(tipo) && Date.now() - new Date(u.data).getTime() < 20 * 3600e3) parti.push(`ULTIMA LETTURA DEL REPORT «${n}»: ${u.testo}`); }
   const rep = await db.get("reportEmail");
   if (rep?.ultimo && ["sera", "mattina"].includes(tipo) && Date.now() - new Date(rep.ultimo.data).getTime() < 20 * 3600e3) parti.push(`ULTIMO REPORT ARRIVATO VIA EMAIL («${rep.ultimo.oggetto}»): ${rep.ultimo.testo}`);
   return parti;
@@ -899,6 +901,12 @@ export class Regista {
         salute: { sonno: sonno ? { giorno: sonno[0], ore: sonno[1].sonno_ore } : null, passi: passi ? { giorno: passi[0], n: passi[1].passi } : null },
         promemoria: prom[0] ? { testo: prom[0].testo, quando: prom[0].quando, totali: prom.length } : null,
         diarioOggi: ((await db.get("diario")) || []).some(v => v.data === oggi) });
+    }
+    if (via === "/letture") {                              // storico delle letture dei report, per i confronti
+      const tutte = (await db.get("letture")) || {}, nome = String(corpo.nome || url.searchParams.get("nome") || "report").toLowerCase().slice(0, 60);
+      if (request.method === "POST") return json(await this.inFilaMem(async () => { const t = (await db.get("letture")) || {}; (t[nome] = t[nome] || []).push({ data: new Date().toISOString(), testo: pulisci(corpo.testo, 3000) }); t[nome] = t[nome].slice(-30); await db.put("letture", t); return { ok: true }; }));
+      if (url.searchParams.get("tutte")) return json(tutte);
+      return json({ nome, letture: (tutte[nome] || []).slice(-5) });
     }
     if (via === "/report") {
       if (request.method === "POST") { const c = { ...REPORT_BASE(), ...((await db.get("reportEmail")) || {}) };
@@ -1328,8 +1336,10 @@ async function chat(env, corpo, ctx) {
       }
     }
   }
-  if (!agente && col.google && REPORT_RICHIESTA.test(testo)) {
-    const r = await (await alRegista(env, "/report/ora", {})).json();
+  if (!agente && REPORT_RICHIESTA.test(testo)) {
+    const r = col.google ? await (await alRegista(env, "/report/ora", {})).json() : { nessuna: true };
+    const lt = await (await alRegista(env, "/letture?tutte=1")).json(), ultima = Object.entries(lt).map(([n, v]) => ({ nome: n, ...v[v.length - 1] })).sort((a, b) => a.data < b.data ? 1 : -1)[0];
+    if ((r.errore || r.nessuna) && ultima) return rispondi(`L'ultima lettura del report ${ultima.nome === "report" ? "" : "«" + ultima.nome + "» "}è di ${new Date(ultima.data).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "long", hour: "2-digit", minute: "2-digit" })}. ${ultima.testo}`, "google");
     if (r.errore) return rispondi(r.errore, "google");
     if (r.nessuna) return rispondi("Negli ultimi tre giorni non è arrivato nessun report via email. Controlli in Agenda → «Report via email» la ricerca impostata, o che l'abbonamento di Power BI arrivi alla sua Gmail.", "google");
     const quando = new Date(r.data).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "long", hour: "2-digit", minute: "2-digit" });
@@ -1572,14 +1582,19 @@ async function guardaSchermo(env, request, url, ctx) {
   if (!dati || dati.length < 100) return json({ errore: "Non è arrivata nessuna immagine: nel comando rapido metta lo screenshot come file del corpo della richiesta." }, 400);
   if (dati.length > 10e6) return json({ errore: "Immagine troppo grande (massimo 10 MB)." }, 400);
   if (dati[0] === 0x89) mime = "image/png"; else if (dati[0] === 0xff && dati[1] === 0xd8) mime = "image/jpeg";
+  const nome = pulisci(url.searchParams.get("nome") || "report", 60).trim().toLowerCase() || "report";
+  const prima = ((await (await alRegista(env, "/letture?nome=" + encodeURIComponent(nome))).json()).letture || []).filter(l => Date.now() - new Date(l.data).getTime() > 3 * 3600e3).pop();
+  const confronto = prima ? `\n\nLETTURA PRECEDENTE DELLO STESSO REPORT (${new Date(prima.data).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}):\n${prima.testo}\n\n` +
+    "Dopo il riassunto, di' in una o due frasi cosa è cambiato rispetto alla lettura precedente (KPI saliti o scesi, di quanto). Se i periodi non sono confrontabili, dillo." : "";
   const testo = await guarda(env, inBase64(dati.buffer), mime,
     (domanda ? `Domanda del titolare: ${pulisci(domanda, 300)}\n\n` : "") +
     "È una schermata del telefono del titolare, di solito un report Power BI. Leggi con precisione: titolo e pagina del report, filtri o periodo selezionati, i KPI con i valori esatti, " +
     "le tendenze evidenti nei grafici e le anomalie. Poi rispondi in italiano in 4-7 frasi da leggere ad alta voce, dando del Lei, senza elenchi né simboli. " +
-    "Usa solo ciò che si legge nell'immagine: se un valore non è leggibile dillo, non inventare.",
+    "Usa solo ciò che si legge nell'immagine: se un valore non è leggibile dillo, non inventare." + confronto,
     personalita(env, null).replace(/Le risposte vengono lette.*$/s, ""));
   if (!testo) return json({ errore: "Non riesco a leggere l'immagine in questo momento (serve la chiave Gemini)." }, 503);
-  if (url.searchParams.get("telegram") === "1") ctx.waitUntil(alRegista(env, "/telegram").then(r => r.json()).then(c => c.chatId && tg(env, "sendMessage", { chat_id: c.chatId, text: ("📊 " + testo).slice(0, 4000) })).catch(() => {}));
+  ctx.waitUntil(alRegista(env, "/letture", { nome, testo }).catch(() => {}));
+  if (url.searchParams.get("telegram") !== "0") ctx.waitUntil(alRegista(env, "/telegram").then(r => r.json()).then(c => c.chatId && tg(env, "sendMessage", { chat_id: c.chatId, text: (`📊 ${nome === "report" ? "Report" : nome[0].toUpperCase() + nome.slice(1)}: ` + testo).slice(0, 4000) })).catch(() => {}));
   return url.searchParams.get("formato") === "audio" ? voceLunga(env, testo, ctx, url.searchParams.get("voce"), "protocollo")
     : new Response(testo, { headers: { "content-type": "text/plain; charset=utf-8" } });
 }

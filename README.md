@@ -64,7 +64,8 @@ Nell'Azienda c'è anche **Parla con la squadra**: entri in sala riunioni e Jarvi
 
 `POST /api/guarda` riceve uno screenshot (modulo con un file, file così com'è o JSON `{dati, tipo}`) e Jarvis lo legge:
 titolo, filtri, KPI con i valori, tendenze e anomalie, senza inventare. `?formato=audio` risponde con la voce di Jarvis,
-`?domanda=` aggiunge una domanda, `?telegram=1` manda il riassunto anche su Telegram. Comando rapido tipo:
+`?domanda=` aggiunge una domanda, `?nome=vendite` dà un nome al report: Jarvis tiene lo storico delle letture e dice cosa è cambiato
+rispetto alla precedente. Il riassunto arriva anche su Telegram (`?telegram=0` per non mandarlo) ed entra nei briefing. Comando rapido tipo:
 Power BI «apri report» (scorciatoia Siri dell'app) → Attendi 8 s → Fai screenshot → Ottieni contenuti URL (POST, modulo, campo `file`) → Riproduci suono.
 
 ## Report via email (Power BI)

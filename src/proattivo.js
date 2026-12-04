@@ -123,7 +123,8 @@ export async function leggiReportEmail(env, db, k, forza = false) {
   const file = (r.allegati || []).find(a => /pdf$/.test(a.tipo)) || (r.allegati || [])[0];
   const domanda = "È un report (spesso Power BI) arrivato via email al titolare. Leggi con precisione titolo e pagina, periodo o filtri, i KPI con i valori esatti, " +
     "le tendenze e le anomalie. Rispondi in italiano in 4-7 frasi da leggere ad alta voce, senza elenchi né simboli. Usa solo ciò che si legge: se un valore non è leggibile dillo.";
-  let testo = file ? await guarda(env, file.dati, file.tipo, domanda + `\n\nOggetto dell'email: ${r.oggetto}`, "Sei Jarvis, analista preciso e sintetico. Non inventare nulla.") : null;
+  const prec = conf.ultimo ? `\n\nREPORT PRECEDENTE (${conf.ultimo.data.slice(0, 10)}): ${conf.ultimo.testo}\nDopo il riassunto, di' in una o due frasi cosa è cambiato rispetto al report precedente.` : "";
+  let testo = file ? await guarda(env, file.dati, file.tipo, domanda + `\n\nOggetto dell'email: ${r.oggetto}` + prec, "Sei Jarvis, analista preciso e sintetico. Non inventare nulla.") : null;
   if (!testo) testo = `È arrivata l'email «${r.oggetto}», ma senza un'immagine o un PDF da leggere: nell'abbonamento di Power BI attivi l'opzione «Immagine di anteprima».`;
   conf.ultimoId = r.id; conf.ultimo = { data: r.data, oggetto: r.oggetto, testo: String(testo).slice(0, 3000) };
   await db.put("reportEmail", conf);
