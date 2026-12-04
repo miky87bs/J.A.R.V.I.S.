@@ -1540,6 +1540,33 @@ const REGIA_VOCE = "# AUDIO PROFILE: J.A.R.V.I.S.\nAn artificial intelligence th
   "warm but never emotional, never theatrical. Pace: measured and fluid, with short elegant pauses at commas.\n" +
   "Speak only the text after the TRANSCRIPT heading. Never read these notes aloud.\n\n#### TRANSCRIPT\n";
 
+// «Leggimi il report»: dai Comandi Rapidi arriva uno screenshot (per esempio di un report Power BI) e Jarvis lo legge.
+// Accetta un modulo con un file, il file così com'è o JSON {dati: base64, tipo}. ?formato=audio risponde con la voce di Jarvis.
+async function guardaSchermo(env, request, url, ctx) {
+  const ct = request.headers.get("content-type") || "";
+  let dati = null, mime = "image/png", domanda = url.searchParams.get("domanda") || "";
+  try {
+    if (ct.includes("multipart/form-data")) {
+      const f = await request.formData();
+      for (const [k, v] of f.entries()) { if (typeof v === "object" && v && v.arrayBuffer) { dati = new Uint8Array(await v.arrayBuffer()); mime = v.type || mime; } else if (k === "domanda") domanda = String(v); }
+    } else if (ct.includes("application/json")) { const j = await request.json(); dati = j.dati ? Uint8Array.from(atob(String(j.dati).replace(/^data:[^,]+,/, "")), c => c.charCodeAt(0)) : null; mime = j.tipo || mime; domanda = j.domanda || domanda; }
+    else { dati = new Uint8Array(await request.arrayBuffer()); if (/^image\/|^application\/pdf/.test(ct)) mime = ct.split(";")[0]; }
+  } catch { return json({ errore: "Non riesco a leggere il file inviato." }, 400); }
+  if (!dati || dati.length < 100) return json({ errore: "Non è arrivata nessuna immagine: nel comando rapido metta lo screenshot come file del corpo della richiesta." }, 400);
+  if (dati.length > 10e6) return json({ errore: "Immagine troppo grande (massimo 10 MB)." }, 400);
+  if (dati[0] === 0x89) mime = "image/png"; else if (dati[0] === 0xff && dati[1] === 0xd8) mime = "image/jpeg";
+  const testo = await guarda(env, inBase64(dati.buffer), mime,
+    (domanda ? `Domanda del titolare: ${pulisci(domanda, 300)}\n\n` : "") +
+    "È una schermata del telefono del titolare, di solito un report Power BI. Leggi con precisione: titolo e pagina del report, filtri o periodo selezionati, i KPI con i valori esatti, " +
+    "le tendenze evidenti nei grafici e le anomalie. Poi rispondi in italiano in 4-7 frasi da leggere ad alta voce, dando del Lei, senza elenchi né simboli. " +
+    "Usa solo ciò che si legge nell'immagine: se un valore non è leggibile dillo, non inventare.",
+    personalita(env, null).replace(/Le risposte vengono lette.*$/s, ""));
+  if (!testo) return json({ errore: "Non riesco a leggere l'immagine in questo momento (serve la chiave Gemini)." }, 503);
+  if (url.searchParams.get("telegram") === "1") ctx.waitUntil(alRegista(env, "/telegram").then(r => r.json()).then(c => c.chatId && tg(env, "sendMessage", { chat_id: c.chatId, text: ("📊 " + testo).slice(0, 4000) })).catch(() => {}));
+  return url.searchParams.get("formato") === "audio" ? voceLunga(env, testo, ctx, url.searchParams.get("voce"), "protocollo")
+    : new Response(testo, { headers: { "content-type": "text/plain; charset=utf-8" } });
+}
+
 // Testi lunghi (rapporto della sveglia): una sola richiesta per tutto il testo, perché la quota gratuita della voce è di poche richieste al minuto.
 // Se non basta, provo a pezzi uno alla volta, aspettando un attimo tra un pezzo e l'altro.
 async function voceLunga(env, testo, ctx, scelta, scopo = "sveglia") {
@@ -1627,6 +1654,7 @@ export default {
       await new Promise(r => setTimeout(r, 600));    // rallenta chi prova a indovinare
       return json({ errore: "Password non valida." }, 401);
     }
+    if (via === "/api/guarda" && request.method === "POST") return guardaSchermo(env, request, url, ctx);
     let corpo = {};
     if (request.method === "POST") { try { corpo = await request.json(); } catch { return json({ errore: "Richiesta non valida." }, 400); } }
     const id = String(corpo.id || url.searchParams.get("id") || "").replace(/[^a-z0-9-]/gi, "");

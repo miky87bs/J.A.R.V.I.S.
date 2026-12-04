@@ -60,6 +60,13 @@ Nell'Azienda c'è anche **Parla con la squadra**: entri in sala riunioni e Jarvi
 - **Plancia**: sequenza di avvio con lo stato reale dei sistemi, suoni di sistema (si spengono da *Voce*), pannelli *Prossimo* e
   *Vita* (sonno, passi, spese, quota della voce); sul telefono una striscia di riepilogo sotto i tasti.
 
+## Leggere un report (Power BI o altre schermate)
+
+`POST /api/guarda` riceve uno screenshot (modulo con un file, file così com'è o JSON `{dati, tipo}`) e Jarvis lo legge:
+titolo, filtri, KPI con i valori, tendenze e anomalie, senza inventare. `?formato=audio` risponde con la voce di Jarvis,
+`?domanda=` aggiunge una domanda, `?telegram=1` manda il riassunto anche su Telegram. Comando rapido tipo:
+Power BI «apri report» (scorciatoia Siri dell'app) → Attendi 8 s → Fai screenshot → Ottieni contenuti URL (POST, modulo, campo `file`) → Riproduci suono.
+
 ## Finanze, Salute e Diario
 
 - **Controllo finanziario (tasto *Finanze*)**: dica o scriva «ho speso 23,40 euro da Esselunga», «stipendio di 1.800 euro»,
