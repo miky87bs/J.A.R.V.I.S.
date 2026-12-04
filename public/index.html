@@ -365,6 +365,12 @@ textarea.campo{min-height:90px;resize:vertical}
         <form id="agNuovoRic" class="fila" style="margin-top:8px"><input class="campo" id="agRicTesto" maxlength="400" placeholder="Ogni … l'Azienda…" style="flex:1 1 260px"><button class="pieno" type="submit">Aggiungi</button></form><p class="avviso" id="agRiInfo"></p></section>
       <section class="panel"><h2>Jarvis proattivo</h2><p class="vuoto">Avvisi che Jarvis le manda da solo, su Telegram e qui.</p>
         <div id="prConf" style="display:grid;gap:6px;margin-top:8px"></div><p class="avviso" id="prInfo" aria-live="polite"></p></section>
+      <section class="panel"><h2>Report via email</h2><p class="vuoto">Per i report che arrivano alla sua Gmail (per esempio l'abbonamento serale di Power BI): dall'ora indicata Jarvis cerca l'email, legge l'immagine o il PDF e le manda il riassunto. Può anche chiedere «leggimi il report».</p>
+        <div style="display:grid;gap:8px;margin-top:8px">
+          <label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px"><input type="checkbox" id="repAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Controlla ogni giorno dalle <input class="campo" type="time" id="repOra" style="width:auto" aria-label="Ora del report"></label>
+          <label style="display:grid;gap:4px">Ricerca Gmail che trova l'email del report<input class="campo" id="repQuery" placeholder="from:no-reply-powerbi@microsoft.com"></label>
+          <div class="fila"><button type="button" id="repSalva">Salva</button><button type="button" class="pieno" id="repOraBtn">Leggi l'ultimo report adesso</button></div>
+          <p class="avviso" id="repInfo" aria-live="polite"></p><p id="repUltimo" style="margin:0"></p></div></section>
       <section class="panel"><h2>Diario serale</h2><p class="vuoto">Ogni sera Jarvis le chiede com'è andata (su Telegram e qui). Lei risponde anche con un vocale; oppure scriva «diario: …» quando vuole. Sofia e Leo possono tenerne conto quando parla con loro.</p>
         <div class="fila" style="margin-top:8px"><label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px;flex:1 1 200px"><input type="checkbox" id="diAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Chiedimelo ogni sera alle</label><input class="campo" type="time" id="diOra" style="width:auto" aria-label="Ora del diario"><button type="button" id="diSalva">Salva</button></div>
         <form id="diNuovo" class="fila" style="margin-top:8px"><input class="campo" id="diTesto" maxlength="2000" placeholder="Com'è andata oggi?" style="flex:1 1 260px" aria-label="Annotazione nel diario"><button class="pieno" type="submit">Annota</button></form><p class="avviso" id="diInfo" aria-live="polite"></p><div id="diVoci"></div></section>
@@ -1279,7 +1285,13 @@ $('apriArchivio').onclick = apriArchivio;
 // ===== Agenda =====
 const GIORNI_SETT = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
 let AG = null;
-async function apriAgenda(){ apri('agenda'); caricaDiarioSalute(); await caricaAgenda(); caricaProattivo(); }
+async function apriAgenda(){ apri('agenda'); caricaDiarioSalute(); caricaReport(); await caricaAgenda(); caricaProattivo(); }
+async function caricaReport(){ try { const r = await api('report'); $('repAttivo').checked = r.attivo; $('repOra').value = r.ora; $('repQuery').value = r.query;
+  $('repUltimo').textContent = r.ultimo ? 'Ultimo: «' + r.ultimo.oggetto + '» — ' + r.ultimo.testo : ''; } catch(_) {} }
+$('repSalva').onclick = async () => { try { await api('report', {attivo: $('repAttivo').checked, ora: $('repOra').value, query: $('repQuery').value.trim() || 'from:no-reply-powerbi@microsoft.com'}); $('repInfo').textContent = 'Salvato.'; } catch(e){ $('repInfo').textContent = e.message; } };
+$('repOraBtn').onclick = async () => { $('repInfo').textContent = 'Cerco e leggo il report…';
+  try { const r = await api('report/ora', {}); if (r.errore) $('repInfo').textContent = r.errore; else if (r.nessuna) $('repInfo').textContent = 'Nessuna email trovata negli ultimi 3 giorni con questa ricerca.';
+    else { $('repInfo').textContent = ''; $('repUltimo').textContent = '«' + r.oggetto + '» — ' + r.testo; parla(r.testo); } } catch(e){ $('repInfo').textContent = e.message; } };
 const VOCI_PROATTIVO = [['partenza', 'Ora di partire per gli appuntamenti con un luogo (calcola il tragitto in auto da dove si trova)'], ['pioggia', 'Pioggia in arrivo nelle prossime ore'],
   ['scadenze', 'Scadenze trovate nei documenti (7 giorni, il giorno prima e il giorno stesso)'], ['compleanni', 'Compleanni del calendario (il giorno prima e la mattina)']];
 async function caricaProattivo(){ let c = {}; try { c = await api('proattivo'); } catch(_) { return; }
@@ -1450,7 +1462,7 @@ $('tgAttiva').onclick = async () => { $('tgInfo').textContent = 'Collego…';
 $('tgScollega').onclick = () => conferma($('tgScollega'), async () => { await api('telegram/scollega', {}); apriCollegamenti(); });
 $('copiaScript').onclick = async () => { try { const t = await (await fetch('/google/Codice.gs')).text(); await navigator.clipboard.writeText(t); $('goInfo').textContent = 'Script copiato: ora lo incolli su script.google.com.'; }
   catch(_) { $('goInfo').textContent = 'Non riesco a copiare da qui: apra ' + location.origin + '/google/Codice.gs, selezioni tutto e copi.'; } };
-$('provaGoogle').onclick = async () => { $('goInfo').textContent = 'Provo…'; try { const r = await api('collegamenti/prova', {cosa: 'google'}); $('goInfo').textContent = r.ok ? 'Collegato all\'account ' + (r.account || 'Google') + '.' + ((r.versione || 1) < 2 ? ' Lo script è della versione vecchia: per le bozze di email e i compleanni lo ricopi (tenendo la sua parola segreta) e faccia «Nuova versione» del deployment.' : ' Script aggiornato.') : (r.errore || 'Non risponde.'); } catch(e){ $('goInfo').textContent = e.message; } };
+$('provaGoogle').onclick = async () => { $('goInfo').textContent = 'Provo…'; try { const r = await api('collegamenti/prova', {cosa: 'google'}); $('goInfo').textContent = r.ok ? 'Collegato all\'account ' + (r.account || 'Google') + '.' + ((r.versione || 1) < 3 ? ' Lo script è della versione vecchia: per bozze di email, compleanni e report via email lo ricopi (tenendo la sua parola segreta) e faccia «Nuova versione» del deployment.' : ' Script aggiornato.') : (r.errore || 'Non risponde.'); } catch(e){ $('goInfo').textContent = e.message; } };
 $('provaRicerca').onclick = async () => { $('riInfo').textContent = 'Cerco…'; try { const r = await api('collegamenti/prova', {cosa: 'ricerca'}); $('riInfo').textContent = r.ok ? 'Funziona con ' + r.motore + ' (' + r.fonti + ' fonti).' : r.errore; } catch(e){ $('riInfo').textContent = e.message; } };
 $('apriCollegamenti').onclick = apriCollegamenti;
 

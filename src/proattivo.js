@@ -4,7 +4,7 @@
 // - scadenze: scadenze lette nei documenti (contratti, bollette, garanzie…), 7 giorni, 1 giorno e il giorno stesso
 // - compleanni: dal calendario (anche quello dei compleanni dei contatti), il giorno prima e la mattina stessa
 // Tutto gratuito e senza chiavi: Nominatim e OSRM (OpenStreetMap) e Open-Meteo.
-import { adesso } from "./agenda.js";
+import { adesso, guarda } from "./agenda.js";
 
 export const PROATTIVO_BASE = () => ({ partenza: true, pioggia: true, scadenze: true, compleanni: true });
 const UA = { "user-agent": "JARVIS-assistente-personale/1.0 (uso privato)", "accept-language": "it" };
@@ -111,6 +111,25 @@ async function compleanni(env, stato, k, ora, avvisi) {
   }
 }
 
+// Report che arrivano via email (per esempio l'abbonamento serale di Power BI): Jarvis legge l'immagine o il PDF e lo riassume
+export const REPORT_BASE = () => ({ attivo: false, query: "from:no-reply-powerbi@microsoft.com", ora: "19:00", ultimoId: "", ultimo: null });
+export async function leggiReportEmail(env, db, k, forza = false) {
+  const conf = { ...REPORT_BASE(), ...((await db.get("reportEmail")) || {}) };
+  const r = await k.google(env, "allegati", { q: `(${conf.query}) newer_than:${forza ? 3 : 1}d` });
+  if (r.errore) return { errore: /non consentita|sconosciuta/i.test(r.errore) ? "Lo script Google va aggiornato (versione 3) per leggere i report via email." : r.errore };
+  if (!r.trovata) return { nessuna: true };
+  if (r.id === conf.ultimoId && conf.ultimo && !forza) return { gia: true, ...conf.ultimo };
+  if (r.id === conf.ultimoId && conf.ultimo) return { ...conf.ultimo };
+  const file = (r.allegati || []).find(a => /pdf$/.test(a.tipo)) || (r.allegati || [])[0];
+  const domanda = "È un report (spesso Power BI) arrivato via email al titolare. Leggi con precisione titolo e pagina, periodo o filtri, i KPI con i valori esatti, " +
+    "le tendenze e le anomalie. Rispondi in italiano in 4-7 frasi da leggere ad alta voce, senza elenchi né simboli. Usa solo ciò che si legge: se un valore non è leggibile dillo.";
+  let testo = file ? await guarda(env, file.dati, file.tipo, domanda + `\n\nOggetto dell'email: ${r.oggetto}`, "Sei Jarvis, analista preciso e sintetico. Non inventare nulla.") : null;
+  if (!testo) testo = `È arrivata l'email «${r.oggetto}», ma senza un'immagine o un PDF da leggere: nell'abbonamento di Power BI attivi l'opzione «Immagine di anteprima».`;
+  conf.ultimoId = r.id; conf.ultimo = { data: r.data, oggetto: r.oggetto, testo: String(testo).slice(0, 3000) };
+  await db.put("reportEmail", conf);
+  return { nuovo: true, ...conf.ultimo };
+}
+
 // Chiamata dall'orologio del Regista ogni minuto: decide da sola cosa controllare e quando
 export async function controllaProattivo(env, db, k) {
   const ora = adesso(), [h, m] = ora.hhmm.split(":").map(Number), min = h * 60 + m;
@@ -121,6 +140,11 @@ export async function controllaProattivo(env, db, k) {
   try {
     if (conf.partenza && col.google && min >= 6 * 60 && min < 22 * 60 && tocca("partenza", 10)) await partenze(env, a, stato, k, ora, avvisi);
     if (conf.pioggia && min >= 7 * 60 && min < 21 * 60 && tocca("pioggia", 30)) await pioggia(a, stato, ora, avvisi);
+    const rep = { ...REPORT_BASE(), ...((await db.get("reportEmail")) || {}) }, [rh, rm] = rep.ora.split(":").map(Number), daMin = rh * 60 + rm;
+    if (rep.attivo && col.google && stato.ultimi.report !== ora.data && min >= daMin && min < daMin + 240 && tocca("reportGiro", 15)) {
+      const x = await leggiReportEmail(env, db, k);
+      if (x.nuovo) { stato.ultimi.report = ora.data; avvisi.push(`📊 ${x.oggetto}: ${x.testo}`); }
+    }
     if (min >= 9 * 60 && stato.ultimi.giornaliero !== ora.data) {
       stato.ultimi.giornaliero = ora.data;
       if (conf.scadenze) await scadenze(env, db, stato, k, ora, avvisi);

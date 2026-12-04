@@ -19,11 +19,11 @@
  * salvi, poi "Esegui il deployment" → "Gestisci deployment" → matita → Versione: "Nuova versione" → "Esegui il deployment".
  */
 
-const VERSIONE = 2;
+const VERSIONE = 3;
 
 const PAROLA_SEGRETA = 'SCRIVI-QUI-UNA-PAROLA-LUNGA-E-SEGRETA';
 
-const AZIONI_CONSENTITE = ['prova', 'posta', 'eventi', 'crea_evento', 'bozza'];
+const AZIONI_CONSENTITE = ['prova', 'posta', 'eventi', 'crea_evento', 'bozza', 'allegati'];
 
 // Le bozze arrivano con POST (il testo può essere lungo); tutto il resto con GET
 function doPost(e) {
@@ -43,6 +43,7 @@ function gestisci(p) {
     if (p.azione === 'eventi') return risposta(eventi(p));
     if (p.azione === 'crea_evento') return risposta(creaEvento(p));
     if (p.azione === 'bozza') return risposta(bozza(p));
+    if (p.azione === 'allegati') return risposta(allegati(p));
     return risposta({ errore: 'Azione sconosciuta.' });
   } catch (err) {
     return risposta({ errore: String(err) });
@@ -119,4 +120,18 @@ function bozza(p) {
   if (!p.a || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(p.a))) return { errore: 'Manca un indirizzo email valido.' };
   const d = GmailApp.createDraft(String(p.a), String(p.oggetto || '(senza oggetto)').slice(0, 200), testo);
   return { ok: true, id: d.getId() };
+}
+
+// Legge (senza toccarla) l'ultima email che corrisponde alla ricerca, con le immagini e i PDF allegati o incorporati:
+// serve per i report che arrivano via email (per esempio gli abbonamenti di Power BI).
+function allegati(p) {
+  const discussioni = GmailApp.search(p.q || 'from:no-reply-powerbi@microsoft.com newer_than:1d', 0, 1);
+  if (!discussioni.length) return { trovata: false };
+  const m = discussioni[0].getMessages().pop();
+  const file = m.getAttachments({ includeInlineImages: true, includeAttachments: true })
+    .filter(function (a) { return /^image\/|pdf$/.test(a.getContentType()) && a.getSize() < 4000000; })
+    .sort(function (a, b) { return b.getSize() - a.getSize(); })
+    .slice(0, 3)
+    .map(function (a) { return { nome: a.getName(), tipo: a.getContentType(), dati: Utilities.base64Encode(a.getBytes()) }; });
+  return { trovata: true, id: m.getId(), oggetto: m.getSubject(), da: m.getFrom(), data: m.getDate().toISOString(), testo: m.getPlainBody().replace(/\s+/g, ' ').slice(0, 2000), allegati: file };
 }

@@ -8,7 +8,7 @@ import { TEAM, AGENTI } from "./azienda.js";
 import { creaPDF } from "./pdf.js";
 import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, trascrivi } from "./collegamenti.js";
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
-import { controllaProattivo, PROATTIVO_BASE, scadenzeDaTesto } from "./proattivo.js";
+import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
@@ -78,6 +78,7 @@ async function scrivi(env, chiave, valore) {
   await env.MEMORIA.put(chiave, typeof valore === "string" ? valore : JSON.stringify(valore));
 }
 
+const REPORT_RICHIESTA = /\b(leggimi|leggi|dimmi|com'è|com'e|come va|cosa dice|riassumi|riassumimi|ultimo|arrivato)(?![\wàèéìòù])[^?]*\breport\b|\breport\b[^?]*\b(serale|di oggi|di stasera|di ieri|via e-?mail|arrivato|power ?bi)\b/i;
 const BOZZA = /\b(rispondi|rispondere|risposta)\b[^?]*\b(mail|email|e-mail|posta)\b|\b(scrivi|scrivere|prepara|preparami|bozza|componi)\b[^?]*\b(mail|email|e-mail)\b|\bbozza\b/i;
 const MODIFICA_BOZZA = /^\s*(cambia|modifica|aggiungi|togli|rimuovi|elimina|rendila|rendi|scrivila|accorcia|allunga|più |meno |metti|sostituisci|correggi|firma)/i;
 const MANDA_TELEGRAM = /\b(mand|invi|scriv|gir|inoltr)\w*\b[^?]*\b(su|via|per|in|con) telegram\b|\btelegram\b[^?]*\b(mandami|inviami|scrivimi|giramelo|giramela|mandamelo|mandamela)\b/i;
@@ -704,6 +705,8 @@ async function vitaPerBriefing(db, tipo) {
   if (!["sera", "casa"].includes(tipo)) { const t = testoSalute(s, tipo === "settimana" ? 7 : 2); if (t) parti.push("SALUTE (" + (tipo === "settimana" ? "settimana" : "stanotte e ieri") + "):\n" + t); }
   if (f) { const t = testoFinanze({ ...FINANZE_VUOTE(), ...f }); if (t && (tipo !== "sera")) parti.push("FINANZE DEL MESE: " + t.replace(/ Ultimi movimenti:.*$/, "")); }
   if (tipo === "settimana") { const t = testoDiario(voci, 7); if (t) parti.push("DIARIO DELLA SETTIMANA:\n" + t); }
+  const rep = await db.get("reportEmail");
+  if (rep?.ultimo && ["sera", "mattina"].includes(tipo) && Date.now() - new Date(rep.ultimo.data).getTime() < 20 * 3600e3) parti.push(`ULTIMO REPORT ARRIVATO VIA EMAIL («${rep.ultimo.oggetto}»): ${rep.ultimo.testo}`);
   return parti;
 }
 const EMOJI = { mattina: "☀️", sera: "🌙", settimana: "📅" };
@@ -897,6 +900,13 @@ export class Regista {
         promemoria: prom[0] ? { testo: prom[0].testo, quando: prom[0].quando, totali: prom.length } : null,
         diarioOggi: ((await db.get("diario")) || []).some(v => v.data === oggi) });
     }
+    if (via === "/report") {
+      if (request.method === "POST") { const c = { ...REPORT_BASE(), ...((await db.get("reportEmail")) || {}) };
+        if (typeof corpo.attivo === "boolean") c.attivo = corpo.attivo; if (corpo.query) c.query = pulisci(corpo.query, 200); if (/^\d{1,2}:\d{2}$/.test(corpo.ora || "")) c.ora = corpo.ora.padStart(5, "0");
+        await db.put("reportEmail", c); return json(c); }
+      return json({ ...REPORT_BASE(), ...((await db.get("reportEmail")) || {}) });
+    }
+    if (via === "/report/ora") return json(await leggiReportEmail(this.env, db, kit(), true));
     if (via === "/proattivo") {
       if (request.method === "POST") { const c = { ...PROATTIVO_BASE(), ...((await db.get("proattivoConf")) || {}) }; for (const x of Object.keys(PROATTIVO_BASE())) if (typeof corpo[x] === "boolean") c[x] = corpo[x]; await db.put("proattivoConf", c); return json(c); }
       return json({ ...PROATTIVO_BASE(), ...((await db.get("proattivoConf")) || {}) });
@@ -1318,6 +1328,13 @@ async function chat(env, corpo, ctx) {
       }
     }
   }
+  if (!agente && col.google && REPORT_RICHIESTA.test(testo)) {
+    const r = await (await alRegista(env, "/report/ora", {})).json();
+    if (r.errore) return rispondi(r.errore, "google");
+    if (r.nessuna) return rispondi("Negli ultimi tre giorni non è arrivato nessun report via email. Controlli in Agenda → «Report via email» la ricerca impostata, o che l'abbonamento di Power BI arrivi alla sua Gmail.", "google");
+    const quando = new Date(r.data).toLocaleString("it-IT", { timeZone: "Europe/Rome", weekday: "long", hour: "2-digit", minute: "2-digit" });
+    return rispondi(`Il report «${r.oggetto}» di ${quando}. ${r.testo}`, "google");
+  }
   // Bozze di email: Jarvis scrive, lei rilegge e invia da Gmail. Mai invio automatico.
   const bozzaAperta = !agente && col.google && MODIFICA_BOZZA.test(testo) ? await (await alRegista(env, "/azione")).json() : {};
   if (!agente && col.google && (BOZZA.test(testo) || bozzaAperta.tipo === "bozza")) {
@@ -1728,6 +1745,8 @@ export default {
         const prossimo = (ev?.eventi || []).find(e => !e.tutto_il_giorno && new Date(e.fine) > new Date()) || (ev?.eventi || [])[0] || null;
         return json({ ...p, prossimo, voce: { usate: q.usate, limite: Number(env.LIMITE_VOCE) || LIMITE_GIORNO, esaurita: q.esaurita }, sistemi: { ...col, cervello: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.GITHUB_MODELS_TOKEN || env.AI) } });
       }
+      if (via === "/api/report") return alRegista(env, "/report", request.method === "POST" ? corpo : null);
+      if (via === "/api/report/ora" && request.method === "POST") return alRegista(env, "/report/ora", {});
       if (via === "/api/proattivo") return alRegista(env, "/proattivo", request.method === "POST" ? corpo : null);
       if (via === "/api/protocolli" && request.method === "GET") return json(await protocolli(env));
       if (via === "/api/protocolli" && request.method === "POST") {

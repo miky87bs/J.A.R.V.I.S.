@@ -67,6 +67,12 @@ titolo, filtri, KPI con i valori, tendenze e anomalie, senza inventare. `?format
 `?domanda=` aggiunge una domanda, `?telegram=1` manda il riassunto anche su Telegram. Comando rapido tipo:
 Power BI «apri report» (scorciatoia Siri dell'app) → Attendi 8 s → Fai screenshot → Ottieni contenuti URL (POST, modulo, campo `file`) → Riproduci suono.
 
+## Report via email (Power BI)
+
+In *Agenda* → «Report via email»: dall'ora scelta Jarvis cerca ogni 15 minuti l'email del report nella Gmail (ricerca predefinita
+`from:no-reply-powerbi@microsoft.com`), legge l'immagine di anteprima o il PDF, manda il riassunto su Telegram e lo usa nel briefing.
+In chat: «leggimi il report». Serve lo script Google versione 3 (azione `allegati`, solo lettura).
+
 ## Finanze, Salute e Diario
 
 - **Controllo finanziario (tasto *Finanze*)**: dica o scriva «ho speso 23,40 euro da Esselunga», «stipendio di 1.800 euro»,
