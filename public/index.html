@@ -1226,24 +1226,33 @@ function moduloIncarico(box){
     try { visto = 0; progetto = (await api('progetti', {richiesta: testo})).progetto; mostraProgetto(); osserva(); } catch(err){ f.querySelector('.avviso').textContent = err.message; } };
   box.append(f);
 }
+// Le risposte in corso non si perdono: se le domande aperte sono le stesse il riquadro non viene ridisegnato,
+// e quello che ha già scritto resta salvato anche se la pagina si aggiorna
+const bozzeRisposte = {};
 function disegnaDomande(){
   const p = progetto, aperte = p ? p.domande.filter(q => q.stato === 'aperta') : [], box = $('domande');
-  $('pDomande').hidden = !aperte.length; box.replaceChildren();
+  $('pDomande').hidden = !aperte.length;
+  const firma = aperte.map(q => q.id).join('|');
+  if (box.dataset.firma === firma && box.children.length === aperte.length) return;     // niente di nuovo: lascio stare chi sta scrivendo
+  const attiva = document.activeElement && box.contains(document.activeElement) ? document.activeElement.closest('form')?.dataset.q : null;
+  box.dataset.firma = firma; box.replaceChildren();
   aperte.forEach(q => {
     const a = AZ.agenti.find(x => x.id === q.agente) || {nome: q.agente, ruolo: '', team: ''};
     const c = document.createElement('form'); c.className = 'domanda';
     c.innerHTML = '<div class="chi"><i></i><span></span></div><p></p><textarea class="campo" maxlength="2000" aria-label="Risposta"></textarea><div class="fila"><button class="pieno" type="submit">Rispondi</button><button type="button" data-salta>Non lo so</button></div>';
     c.querySelector('.chi i').style.background = coloreTeam(a.team); c.querySelector('.chi span').textContent = (a.nome + ' · ' + a.ruolo).toUpperCase();
     c.querySelector('.chi span').style.color = coloreTeam(a.team); c.querySelector('p').textContent = q.testo;
-    const ta = c.querySelector('textarea');
+    const ta = c.querySelector('textarea'); c.dataset.q = q.id;
+    ta.value = bozzeRisposte[q.id] || ''; ta.addEventListener('input', () => { bozzeRisposte[q.id] = ta.value; });
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); c.requestSubmit(); } });
     const manda = async salta => { c.querySelectorAll('button').forEach(b => b.disabled = true);
       try { const d = await api('progetti/risposta', {id: p.id, domanda: q.id, risposta: ta.value, salta});
-        progetto = d.progetto; if (omini[q.agente]) omini[q.agente].el.classList.remove('attesa'); mostraProgetto(); osserva(); }
+        delete bozzeRisposte[q.id]; progetto = d.progetto; if (omini[q.agente]) omini[q.agente].el.classList.remove('attesa'); mostraProgetto(); osserva(); }
       catch(err){ c.querySelectorAll('button').forEach(b => b.disabled = false); ta.placeholder = err.message; } };
     c.onsubmit = e => { e.preventDefault(); if (ta.value.trim()) manda(false); };
     c.querySelector('[data-salta]').onclick = () => manda(true);
     box.append(c);
+    if (attiva === q.id) ta.focus({preventScroll: true});
     if (!domandeAnnunciate.has(q.id)){ domandeAnnunciate.add(q.id); parla(chiamata()+', '+a.nome+' ha una domanda per lei.'); if (omini[q.agente]) omini[q.agente].el.classList.add('attesa'); }
   });
 }
