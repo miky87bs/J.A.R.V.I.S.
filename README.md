@@ -23,6 +23,10 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Incarichi passati**: Jarvis e gli agenti consultano le relazioni archiviate per non rifare lo stesso lavoro.
 - **Voce**: con la chiave Gemini Jarvis parla con una voce naturale: dal tasto *Voce* scegli tra 6 timbri e attivi l'effetto olografico (default con la variabile `VOCE_GEMINI`,
   predefinita `Charon`, oppure per esempio `Algieba`); senza, usa la voce del browser. Su iPhone e iPad la voce si attiva al primo tocco.
+  Quando finisce la quota gratuita di Google (circa 10 risposte al giorno per modello) Jarvis passa a: **Azure** (gratis, 500.000
+  caratteri al mese: segreti `AZURE_SPEECH_KEY` e `AZURE_SPEECH_REGION`, timbro `VOCE_AZURE`, predefinito `it-IT-DiegoNeural`),
+  poi **OpenAI** (se c'è la chiave), infine la voce del telefono: sceglie da sola la migliore voce italiana maschile installata.
+  Su iPhone scarica gratis «Luca (Premium)»: Impostazioni → Accessibilità → Contenuto letto ad alta voce → Voci → Italiano.
 - **Conversazione continua**: tocchi *Parla* una volta; Jarvis ascolta, risponde e si rimette ad ascoltare da solo.
   Si chiude con «grazie Jarvis», «basta così», «a dopo», con tre pause di silenzio o toccando *Stop*.
 - **Protocollo sveglia**: dica «Sveglia Jarvis» (oppure «stato dei sistemi»): parte il brano scelto e Jarvis fa il rapporto

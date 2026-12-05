@@ -678,8 +678,15 @@ async function aggiornaPlancia(){
 }
 
 // ===== Voce =====
-function vocePreferita(){ const v = speechSynthesis.getVoices().filter(x => x.lang && x.lang.startsWith('it'));
-  return v.find(x => /luca|diego|cosimo|male|uomo/i.test(x.name)) || v.find(x => /google/i.test(x.name)) || v[0]; }
+// Voce del telefono: la migliore voce italiana maschile installata (Premium > Avanzata > normale). Su iPhone si scaricano gratis
+// in Impostazioni → Accessibilità → Contenuto letto ad alta voce → Voci → Italiano → «Luca (Premium)».
+function vocePreferita(){ const v = speechSynthesis.getVoices().filter(x => x.lang && x.lang.replace('_', '-').startsWith('it'));
+  if (!v.length) return null;
+  const punti = x => { const n = x.name; let p = 0;
+    if (/premium/i.test(n)) p += 40; else if (/avanzat|enhanced|migliorat|neural|natural/i.test(n)) p += 25;
+    if (/luca|diego|cosimo|giuseppe|benigno|male|uomo/i.test(n)) p += 15; else if (/alice|federica|paola|elsa|isabella|female|donna/i.test(n)) p -= 5;
+    if (/google/i.test(n)) p += 8; if (x.localService) p += 2; return p; };
+  return v.slice().sort((a, b) => punti(b) - punti(a))[0]; }
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
 let dopoParlato = null;
 // Due voci: quella di Jarvis (Gemini, naturale, generata sul server) e, di riserva, quella del browser.
@@ -825,7 +832,7 @@ function voceBrowser(testo, mio, fine){
   diag('uso la voce del telefono');
   if (vocePagina && !vocePagina.paused) vocePagina.pause();
   const u = new SpeechSynthesisUtterance(testo.replace(/[*#_`>|]/g,'')); u.lang = 'it-IT'; u.rate = VELOCITA_VOCE; u.pitch = TONO_VOCE;
-  const v = vocePreferita(); if (v) u.voice = v;
+  const v = vocePreferita(); if (v){ u.voice = v; diag('voce del telefono: ' + v.name + (/premium|avanzat|enhanced/i.test(v.name) ? '' : ' (consiglio: scaricare «Luca (Premium)» nelle impostazioni del telefono)')); }
   const controlla = () => { if (speechSynthesis.speaking || speechSynthesis.pending) sicura = setTimeout(controlla, 1000); else fine(); };
   let sicura = setTimeout(controlla, 3000);              // se il browser blocca la voce non arriva nessun avviso (ma se sta parlando aspetto)
   u.onstart = () => { clearTimeout(sicura); if (mio === turnoVoce) imposta('parla'); sicura = setTimeout(fine, 20000 + testo.length * 120); };

@@ -1754,13 +1754,19 @@ async function voceLunga(env, testo, ctx, scelta, scopo = "sveglia") {
   if (intero.ok || intero.status === 429) return intero;          // con il limite raggiunto, riprovare a pezzi peggiora solo le cose
   const frasi = testo.replace(/\s+/g, " ").match(/[^.!?]+[.!?]*/g) || [testo], pezzi = [];
   for (const f of frasi) { if (pezzi.length && (pezzi[pezzi.length - 1] + f).length < 650) pezzi[pezzi.length - 1] += f; else pezzi.push(f); }
-  const audio = [];
+  const audio = [], tipi = new Set();
   for (const p of pezzi) {
     let r = await voce(env, p, ctx, scelta, 700, scopo);
     if (!r.ok) { await new Promise(x => setTimeout(x, 4000)); r = await voce(env, p, ctx, scelta, 700, scopo); }
     if (!r.ok) return r;                                   // porta il motivo vero (es. limite raggiunto)
-    audio.push(await r.arrayBuffer());
+    tipi.add(r.headers.get("content-type") || "audio/wav"); audio.push(await r.arrayBuffer());
   }
+  if (tipi.size === 1 && tipi.has("audio/mpeg")) {         // pezzi MP3 (voce Azure): basta metterli in fila
+    const tutto = new Uint8Array(audio.reduce((n, a) => n + a.byteLength, 0)); let o = 0;
+    for (const a of audio) { tutto.set(new Uint8Array(a), o); o += a.byteLength; }
+    return new Response(tutto, { headers: { "content-type": "audio/mpeg" } });
+  }
+  if (tipi.size > 1) return new Response(audio[0], { headers: { "content-type": [...tipi][0] } });   // voci diverse a metà: non si possono unire
   const frequenza = new DataView(audio[0]).getUint32(24, true), pcm = new Uint8Array(audio.reduce((n, a) => n + a.byteLength - 44, 0));
   let o = 0; for (const a of audio) { pcm.set(new Uint8Array(a, 44), o); o += a.byteLength - 44; }
   return new Response(inWav(pcm, frequenza), { headers: { "content-type": "audio/wav" } });
@@ -1782,13 +1788,13 @@ async function quotaVoce(env) { const q = await leggi(env, "voceQuota", {}); ret
 
 async function voce(env, testo, ctx, scelta, massimo = 700, scopo = "chat") {
   testo = pulisci(testo, massimo).replace(/[*#_`>|]/g, "").trim();
-  if (!testo || !env.GEMINI_API_KEY) return json({ errore: !testo ? "Niente da dire." : "Voce non disponibile: manca la chiave Gemini." }, 503);
+  if (!testo) return json({ errore: "Niente da dire." }, 503);
   const nome = VOCI_JARVIS.includes(scelta) ? scelta : (env.VOCE_GEMINI || "Charon");
   const impronta = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nome + "|" + testo)))].map(b => b.toString(16).padStart(2, "0")).join("");
   const chiave = new Request("https://voce.jarvis/" + impronta), cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const c = await cache.match(chiave); if (c) return c; }        // frasi già dette: audio pronto, nessuna chiamata
   const quota = await quotaVoce(env), modelli = (env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI).filter(m => !quota.esauriti[m]);
-  if (!modelli.length) { const o = await voceOpenAI(env, testo, chiave, cache, ctx); if (o) return o;
+  if (!env.GEMINI_API_KEY || !modelli.length) { const o = await voceRiserva(env, testo, chiave, cache, ctx); if (o) return o;
     return json({ errore: "Voce non disponibile: la quota gratuita di Google per la voce di oggi è finita su tutti i modelli, torna alle 9 del mattino (ora italiana)." }, 429); }
   const corpo = JSON.stringify({ contents: [{ parts: [{ text: REGIA_VOCE + testo }] }],
     generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: nome } } } } });
@@ -1811,7 +1817,7 @@ async function voce(env, testo, ctx, scelta, massimo = 700, scopo = "chat") {
       return risposta;
     } catch (e) { console.log("Voce errore", modello, e.message); }
   }
-  const o = await voceOpenAI(env, testo, chiave, cache, ctx); if (o) return o;        // riserva: voce OpenAI (crediti dell'abbonamento Pro)
+  const o = await voceRiserva(env, testo, chiave, cache, ctx); if (o) return o;        // riserve: Azure (gratis), poi OpenAI
   const limite429 = esiti.some(x => x === 429 || x === "429g");
   if (esiti.length && esiti.every(x => x === "429g" || x === 429)) await registra(env, "voce", "quota della voce Google finita: uso la voce di riserva");
   if (Object.keys(quota.esauriti).length) { quota.esaurita = modelli.every(m => quota.esauriti[m]); await scrivi(env, "voceQuota", quota).catch(() => {}); }
@@ -1831,10 +1837,32 @@ async function daCompletare(env) {
     v("sveglia", "Protocollo sveglia provato", sveglia?.t && Date.now() - sveglia.t < 30 * 864e5, "Lanci a mano il comando «Protocollo Sveglia» e risponda «Consenti sempre»."),
     v("proposte", d.proposte ? "Proposte dell'Azienda da decidere" : "Nessuna proposta dell'Azienda in attesa", !d.proposte, d.proposte ? `Ci sono ${d.proposte} proposte in attesa nell'Azienda.` : ""),
     v("motore", "Un secondo cervello oltre a Gemini", env.OPENAI_API_KEY || env.MISTRAL_API_KEY || env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY, "Gratis: Mistral (MISTRAL_API_KEY), NVIDIA (NVIDIA_API_KEY), OpenRouter (OPENROUTER_API_KEY). Con ChatGPT Pro: OPENAI_API_KEY.", true),
-    v("voce", "Voce di riserva quando finisce quella di Google", env.OPENAI_API_KEY, "Con la chiave OpenAI Jarvis continua a parlare con una voce naturale invece di quella del telefono.", true),
+    v("voce", "Voce di riserva quando finisce quella di Google", (env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION) || env.OPENAI_API_KEY, "Gratis: Azure Speech piano F0 (segreti AZURE_SPEECH_KEY e AZURE_SPEECH_REGION). E sul telefono scarichi la voce «Luca (Premium)».", true),
     v("salute", "Dati di Apple Salute", d.salute, "Aggiunga al comando della sveglia l'invio di sonno e passi.", true),
     v("casa", "Comandi della casa", d.casa, "Albero di Natale e condizionatori dai Comandi Rapidi (SmartThings).", true),
   ];
+}
+
+// Voci di riserva quando finisce la quota di Google: prima Azure (gratis), poi OpenAI
+async function voceRiserva(env, testo, chiave, cache, ctx) {
+  return (await voceAzure(env, testo, chiave, cache, ctx)) || (await voceOpenAI(env, testo, chiave, cache, ctx));
+}
+
+// Voce Azure (piano gratuito F0: 500.000 caratteri al mese; finiti, Azure rifiuta e non addebita nulla).
+// Segreti AZURE_SPEECH_KEY e AZURE_SPEECH_REGION (es. westeurope); timbro con VOCE_AZURE (predefinito it-IT-DiegoNeural).
+const xml = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+async function voceAzure(env, testo, chiave, cache, ctx) {
+  if (!env.AZURE_SPEECH_KEY || !env.AZURE_SPEECH_REGION) return null;
+  const nome = env.VOCE_AZURE || "it-IT-DiegoNeural", regione = String(env.AZURE_SPEECH_REGION).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="it-IT"><voice name="${xml(nome)}"><prosody rate="-6%" pitch="-4%">${xml(testo.slice(0, 4500))}</prosody></voice></speak>`;
+  try {
+    const r = await fetch(`https://${regione}.tts.speech.microsoft.com/cognitiveservices/v1`, { method: "POST",
+      headers: { "Ocp-Apim-Subscription-Key": env.AZURE_SPEECH_KEY, "content-type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3", "user-agent": "jarvis" }, body: ssml });
+    if (!r.ok) { await registra(env, "voce Azure", r.status === 401 ? "chiave o regione non valide" : r.status === 429 || r.status === 403 ? "quota gratuita del mese finita (o troppe richieste)" : "errore " + r.status); return null; }
+    const risposta = new Response(await r.arrayBuffer(), { headers: { "content-type": "audio/mpeg", "cache-control": "public, max-age=2592000", "x-voce": "azure" } });
+    if (cache && ctx?.waitUntil) ctx.waitUntil(cache.put(chiave, risposta.clone()));
+    return risposta;
+  } catch (e) { console.log("voce Azure", e.message); return null; }
 }
 
 // Voce di riserva con OpenAI (segreto OPENAI_API_KEY): stessa regia da maggiordomo, timbro scelto con VOCE_OPENAI (predefinito onyx)
