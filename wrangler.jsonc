@@ -20,5 +20,5 @@
   },
   // l'orologio: ogni minuto Jarvis controlla promemoria, briefing, sentinelle e incarichi ricorrenti
   "triggers": { "crons": ["* * * * *"] },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true, "traces": { "enabled": true } }
 }

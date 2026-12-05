@@ -1821,7 +1821,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), via = url.pathname;
     if (via === "/telegram/webhook" && request.method === "POST") {
-      if (!env.TELEGRAM_BOT_TOKEN || request.headers.get("x-telegram-bot-api-secret-token") !== await segretoTelegram(env)) return new Response("no", { status: 403 });
+      if (!env.TELEGRAM_BOT_TOKEN || !uguali(request.headers.get("x-telegram-bot-api-secret-token") || "", await segretoTelegram(env))) return new Response("no", { status: 403 });
       const update = await request.json().catch(() => null);
       if (update) ctx.waitUntil(daTelegram(env, update, ctx).catch(e => console.log("telegram", e.message)));
       return new Response("ok");
