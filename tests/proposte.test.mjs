@@ -17,7 +17,7 @@ test("team preparati validi e senza doppioni", () => {
       assert.ok(a.istruzioni.length > 300 && /REGOLE DEL TEAM/.test(a.istruzioni), "istruzioni incomplete: " + a.nome);
     }
   }
-  for (const id of ["finanza", "pratiche", "domotica", "tempo", "casa", "scommesse", "feste", "stile", "ia"]) assert.ok(team.has(id), "manca il team " + id);
+  for (const id of ["immagine", "salute", "acquisti", "garage", "formazione", "sicurezza", "tribunale", "mercato", "finanza", "pratiche", "domotica", "tempo", "casa", "scommesse", "feste", "stile", "ia"]) assert.ok(team.has(id), "manca il team " + id);
 });
 
 test("le consegne con punti aperti vengono riconosciute", () => {

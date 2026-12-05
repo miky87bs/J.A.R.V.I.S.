@@ -12,6 +12,7 @@ import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRAT
 import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { RE_PERIODICHE, FREQUENZE, pulisciPeriodica, scadenzePeriodiche, previsione, descriviPeriodica, testoPeriodiche, estraiPeriodiche } from "./periodiche.js";
 import { RASSEGNA_BASE, scriviRassegna, eOraDellaRassegna } from "./rassegna.js";
+import { NOTIZIE_BASE, scriviNotizie, riscriviPost, eOraDelleNotizie } from "./notizie.js";
 import { SCOMMESSE_BASE, STATI_APERTI, bilancio, testoBilancio, scriviRapporto, testoRapporto, scriviSchedine, testoSchedina, verificaSchedina, controllaEsiti, euro as euroSc } from "./scommesse.js";
 import { FESTE_VUOTE, STATI_REGALO, pulisciPersona, occasioneNatale, riepilogoNatale, testoFeste, contestoFeste, ideeRegalo, promemoriaFeste } from "./feste.js";
 import { ARMADIO_VUOTO, riconosciCapi, pulisciCapo, proponiOutfit, testoOutfit, contestoArmadio, meteoGiorno } from "./armadio.js";
@@ -40,7 +41,7 @@ const SI = new RegExp("^\\s*(?:jarvis[,\\s]+)?(s[iì]|approvo|autorizzo|procedi|
 const INCARICO = /^\s*(?:jarvis[,\s]+)?(?:nuovo incarico|incarica l'azienda(?: di)?|incarico per l'azienda|dai un incarico all'azienda)[:,]?\s*(.+)$/is;
 const MAX_STORIA = 16, MAX_COMPITI = 8, MAX_PASSI = 60, MAX_TENTATIVI = 3;
 const ATTIVI = ["convocazione", "lavoro", "attesa_risposte", "attesa_autorizzazione"];
-const COLORI_TEAM = ["#b48cff", "#ff5a8a", "#7ee8fa", "#ffe066", "#ff7a3d", "#9be564", "#5ab0ff", "#f78fd8", "#4fd1a5", "#ffb347", "#c3a6ff", "#ff8fa3", "#66d9e8", "#d4e157"];
+const COLORI_TEAM = ["#b48cff", "#ff5a8a", "#7ee8fa", "#ffe066", "#ff7a3d", "#9be564", "#5ab0ff", "#f78fd8", "#4fd1a5", "#ffb347", "#c3a6ff", "#ff8fa3", "#66d9e8", "#d4e157", "#ff6f61", "#8fd3fe", "#e0b0ff", "#b5e48c", "#ffd6a5", "#a0c4ff"];
 
 // ------------------------------------------------------------------------------------------- utilità ---
 const json = (dati, stato = 200) =>
@@ -164,7 +165,8 @@ async function confermaPasto(env, testo, ctx) {
 }
 const testoConferma = r => `Buon appetito. Ho segnato «${r.piatto.nome}»` + (r.fatti.length ? ` e aggiornato il frigo: ` + r.fatti.map(f => f.finito ? `${f.nome} finito` : `${f.nome} ne restano ${quanto({ quantita: f.resta, unita: f.unita })}`).join(", ") + "." : ", ma non ho trovato i suoi ingredienti nel frigo virtuale.") + " La lista della spesa si aggiorna da sola.";
 const testoProposte = p => `Per ${p.pasto} le propongo:\n` + p.piatti.map((x, i) => `${i + 1}. ${x.nome}${x.minuti ? ` (${x.minuti} min)` : ""} — ${x.perche}${x.mancano.length ? ` Manca: ${x.mancano.join(", ")}.` : ""}`).join("\n") + "\nQuando l'ha preparato mi dica «ho preparato il primo» (o il nome del piatto) e aggiorno il frigo.";
-const RASSEGNA = /\brassegna\b|\bnovit[àa] (normative|sull'ia|sull'intelligenza artificiale|dell'ai act)\b/i;
+const RASSEGNA = /\brassegna\b|\bnovit[àa] (normative|dell'ai act)\b/i;
+const NOTIZIE_IA = /\b(notizie|news|novit[àa])(?![\wàèéìòù])[^?]{0,25}\b(ia|ai|intelligenza artificiale)\b|\bpost\b[^?]{0,20}\blinkedin\b|\blinkedin\b[^?]{0,20}\bpost\b/i;
 const RASSEGNA_NUOVA = /\b(nuova|aggiorna|aggiornata|rifai|genera|prepara|fammi)\b/i;
 const REPORT_RICHIESTA = /\b(leggimi|leggi|dimmi|com'è|com'e|come va|cosa dice|riassumi|riassumimi|ultimo|arrivato)(?![\wàèéìòù])[^?]*\breport\b|\breport\b[^?]*\b(serale|di oggi|di stasera|di ieri|via e-?mail|arrivato|power ?bi)\b/i;
 const BOZZA = /\b(rispondi|rispondere|risposta)\b[^?]*\b(mail|email|e-mail|posta)\b|\b(scrivi|scrivere|prepara|preparami|bozza|componi)\b[^?]*\b(mail|email|e-mail)\b|\bbozza\b/i;
@@ -986,8 +988,8 @@ const kit = () => ({ pensa, pensaJson, google, cercaWeb, tg, oraItalia, pulisci,
 // Dati di vita (salute, finanze, diario) da dare a Jarvis o agli agenti, solo quando servono
 async function contestoVita(db, con, q) {
   const parti = [], ruolo = con.toLowerCase();
-  const vuole = { salute: RE_VITA.salute.test(q) || /^life-(trainer|nutrizionista|capo|psicologa|lifecoach)/.test(ruolo),
-    finanze: /\b(soldi|spes[aeoi]|speso|budget|euro|finanz|risparm|bilancio|conto|stipendio|uscite|entrate|abbonament|affitto|mutuo|bollett|rata|rate)/i.test(q) || /finanz|contabil|commercial|budget|^pratiche-/.test(ruolo),
+  const vuole = { salute: RE_VITA.salute.test(q) || /^life-(trainer|nutrizionista|capo|psicologa|lifecoach)|^salute-/.test(ruolo),
+    finanze: /\b(soldi|spes[aeoi]|speso|budget|euro|finanz|risparm|bilancio|conto|stipendio|uscite|entrate|abbonament|affitto|mutuo|bollett|rata|rate)/i.test(q) || /finanz|contabil|commercial|budget|^pratiche-|^garage-|^acquisti-/.test(ruolo),
     diario: /\b(diario|umore|come sto|settimana|giornat|stress|ansia|triste|felice)/i.test(q) || /^life-(psicologa|lifecoach)/.test(ruolo) };
   if (vuole.salute) { const t = testoSalute((await db.get("salute")) || { giorni: {} }, 7); if (t) parti.push(t); }
   if (vuole.finanze) { const f = await db.get("finanze"); if (f) { const ff = { ...FINANZE_VUOTE(), ...f }, t = testoFinanze(ff), tp = testoPeriodiche(ff, riepilogo(ff)); if (t) parti.push("Controllo finanziario — " + t); if (tp) parti.push(tp); } }
@@ -1118,6 +1120,49 @@ export class Regista {
     }
   }
 
+  // Notizie IA del mattino con le bozze dei post LinkedIn: archivio delle ultime 14, Telegram (ogni post in un messaggio da copiare)
+  async faiNotizie() {
+    const conf = { ...NOTIZIE_BASE(), ...((await this.db.get("notizieConf")) || {}) };
+    const az = await organigramma(this.env).catch(() => ({ agenti: [] }));
+    const chi = a => a ? `${a.nome} (${a.ruolo})` : null;
+    const autori = { notizie: chi(az.agenti.find(a => a.team === "ia" && a.capo)) || "Jarvis", post: chi(az.agenti.find(a => a.team === "immagine" && /linkedin|copy|contenut/i.test(a.ruolo))) };
+    const r = await scriviNotizie(this.env, kit(), conf, autori).catch(e => ({ errore: e.message }));
+    if (r.errore) { await registra(this.env, "notizie IA", r.errore); return r; }
+    const lista = (await this.db.get("notizieIA")) || [];
+    lista.unshift(r.notizia); await this.db.put("notizieIA", lista.slice(0, 14));
+    const tgc = (await this.db.get("telegram")) || {};
+    if (tgc.chatId && this.env.TELEGRAM_BOT_TOKEN) {
+      const [corpo, fonti] = r.notizia.testo.split("\n\nFonti:\n");
+      await tg(this.env, "sendMessage", { chat_id: tgc.chatId, text: corpo.slice(0, 4000), disable_web_page_preview: true });
+      if (fonti) await tg(this.env, "sendMessage", { chat_id: tgc.chatId, text: ("📚 Fonti:\n" + fonti).slice(0, 4000), disable_web_page_preview: true });
+      await this.mandaPost(tgc.chatId, r.notizia, r.notizia.post);
+      if (r.notizia.post.length) await tg(this.env, "sendMessage", { chat_id: tgc.chatId, text: `✍️ Sopra ${r.notizia.post.length === 1 ? "c'è una bozza" : "ci sono " + r.notizia.post.length + " bozze"} di post per LinkedIn: tenga premuto per copiarle. Per cambiarne una risponda al post con un'indicazione, per esempio «più corto», «più personale», «aggiungi un esempio».` });
+    }
+    await this.avvisa("📰 Le notizie IA del mattino sono pronte" + (r.notizia.post.length ? ", con i post per LinkedIn" : "") + ": le trova su Telegram e in Agenda.", "notizie", true);
+    return r;
+  }
+  async mandaPost(chatId, notizia, post) {         // ogni post da solo, così si copia intero; la risposta al messaggio lo fa riscrivere
+    for (const x of post) {
+      const m = await tg(this.env, "sendMessage", { chat_id: chatId, text: x.testo.slice(0, 4000), disable_web_page_preview: true });
+      if (m?.message_id) {
+        const mappa = (await this.db.get("tgmappa")) || {}; mappa[m.message_id] = { notizia: notizia.id, post: x.id };
+        const chiavi = Object.keys(mappa); for (const c of chiavi.slice(0, Math.max(0, chiavi.length - 200))) delete mappa[c];
+        await this.db.put("tgmappa", mappa);
+      }
+    }
+  }
+  async rifaiPost(nid, pid, istruzione) {
+    const lista = (await this.db.get("notizieIA")) || [], n = lista.find(x => x.id === Number(nid)), post = n?.post.find(x => x.id === Number(pid));
+    if (!post) return { errore: "Post non trovato: forse è di troppi giorni fa." };
+    istruzione = pulisci(istruzione, 500).trim();
+    if (!istruzione) return { errore: "Mi dica come cambiarlo, per esempio «più corto»." };
+    const r = await riscriviPost(this.env, kit(), n, post, istruzione, { ...NOTIZIE_BASE(), ...((await this.db.get("notizieConf")) || {}) });
+    if (r.errore) return r;
+    const attuale = (await this.db.get("notizieIA")) || [], n2 = attuale.find(x => x.id === n.id), i = n2?.post.findIndex(x => x.id === post.id);
+    if (n2 && i >= 0) { n2.post[i] = r.post; await this.db.put("notizieIA", attuale); }
+    return { post: r.post, notizia: n.id };
+  }
+
   // Rassegna IA: la scrive, la archivia (ultime 12), la manda intera su Telegram e lascia alla pagina solo un avviso breve
   async faiRassegna() {
     const r = await scriviRassegna(this.env, kit()).catch(e => ({ errore: e.message }));
@@ -1214,6 +1259,8 @@ export class Regista {
     await this.riscriviAgenti().catch(e => console.log("riscrittura agenti", e.message));
     const rc = { ...RASSEGNA_BASE(), ...((await this.db.get("rassegnaConf")) || {}) };
     if (eOraDellaRassegna(rc, adesso())) { rc.ultimo = adesso().data; await this.db.put("rassegnaConf", rc); await this.faiRassegna(); }
+    const nc = { ...NOTIZIE_BASE(), ...((await this.db.get("notizieConf")) || {}) };
+    if (eOraDelleNotizie(nc, adesso())) { nc.ultimo = adesso().data; await this.db.put("notizieConf", nc); await this.faiNotizie(); }
     const scs = await this.scommesseLeggi();
     if (scs.conf.attivo && eOraDellaRassegna({ attivo: true, giorno: scs.conf.giorno, ora: scs.conf.ora, ultimo: scs.ultimoRapporto }, adesso())) {
       await this.scommesseModifica(s => { s.ultimoRapporto = adesso().data; }); await this.faiRapportoScommesse();
@@ -1336,6 +1383,21 @@ export class Regista {
       await db.put("rassegnaConf", c); return json({ conf: c });
     }
     if (via === "/rassegna/genera") return json(await this.faiRassegna());
+    if (via === "/notizie" && request.method === "GET") return json({ conf: { ...NOTIZIE_BASE(), ...((await db.get("notizieConf")) || {}) }, ultime: ((await db.get("notizieIA")) || []).slice(0, 7) });
+    if (via === "/notizie/conf") {
+      const c = { ...NOTIZIE_BASE(), ...((await db.get("notizieConf")) || {}) };
+      for (const x of ["attivo", "weekend", "linkedin"]) if (typeof corpo[x] === "boolean") c[x] = corpo[x];
+      if (/^\d{2}:\d{2}$/.test(corpo.ora || "")) c.ora = corpo.ora;
+      if (typeof corpo.stile === "string") c.stile = pulisci(corpo.stile, 400).trim();
+      await db.put("notizieConf", c); return json({ conf: c });
+    }
+    if (via === "/notizie/genera") return json(await this.faiNotizie());
+    if (via === "/notizie/riscrivi") { const r = await this.rifaiPost(corpo.nid, corpo.pid, corpo.istruzione); return json(r, r.errore ? 400 : 200); }
+    if (via === "/notizie/telegram") {                  // rimanda su Telegram un post riscritto (dalla risposta a un post)
+      const tgc = (await db.get("telegram")) || {}, n = ((await db.get("notizieIA")) || []).find(x => x.id === Number(corpo.nid)), post = n?.post.find(x => x.id === Number(corpo.pid));
+      if (tgc.chatId && post) await this.mandaPost(tgc.chatId, n, [post]);
+      return json({ ok: !!post });
+    }
     if (via.startsWith("/armadio")) return this.inFilaMem(async () => {
       const a = { ...ARMADIO_VUOTO(), ...((await db.get("armadio")) || {}) }, k = kit();
       if (via === "/armadio") {
@@ -2128,6 +2190,22 @@ async function chat(env, corpo, ctx) {
   let contesto = { messaggi: [], fatti: [], passati: [], attivo: null };
   try { contesto = await (await alRegista(env, "/contesto?con=" + con + "&q=" + encodeURIComponent(testo.slice(0, 300)))).json(); } catch (e) { console.log("contesto", e.message); }
   // «mandami su Telegram …»: Jarvis scrive il messaggio (anche riprendendo la conversazione) e lo manda davvero
+  if (!agente && NOTIZIE_IA.test(testo) && !/\b(rassegna|riscrivi)\b/i.test(testo)) {     // notizie IA del mattino e post LinkedIn
+    const d = await (await alRegista(env, "/notizie")).json(), ultima = d.ultime?.[0];
+    const vecchia = !ultima || ultima.data !== oraItalia().breve.slice(0, 10);
+    const n = RASSEGNA_NUOVA.test(testo) || vecchia ? (await (await alRegista(env, "/notizie/genera", {})).json()).notizia : ultima;
+    if (!n) return rispondi("Non sono riuscito a preparare le notizie adesso (ricerca o cervelli non disponibili): riprovi tra poco.", "notizie");
+    const soloPost = /linkedin/i.test(testo) && n.post.length;
+    const testoPost = n.post.map((p, i) => `✍️ POST ${i + 1} — ${p.titolo}\n\n${p.testo}`).join("\n\n— — —\n\n");
+    return rispondi(soloPost ? testoPost + "\n\nPer cambiarne uno: «riscrivi il post 1 più corto», oppure su Telegram risponda al post." : n.testo + (n.post.length ? "\n\n" + testoPost : ""), "notizie",
+      { parlato: soloPost ? `Ho ${n.post.length} bozze di post per LinkedIn: le trova qui, pronte da copiare.` : `Ecco le notizie sull'intelligenza artificiale del ${n.data}. ${n.testo.split("\n").slice(1, 4).join(" ").replace(/\[\d+\]/g, "").slice(0, 700)} Il resto è qui nella chat.` });
+  }
+  if (!agente && /\briscrivi (?:il )?post (\d)\b/i.test(testo)) {
+    const d = await (await alRegista(env, "/notizie")).json(), n = d.ultime?.[0], pid = Number(testo.match(/\bpost (\d)\b/i)[1]);
+    if (!n) return rispondi("Non ci sono ancora post da riscrivere: chieda «notizie IA di oggi».", "notizie");
+    const r = await (await alRegista(env, "/notizie/riscrivi", { nid: n.id, pid, istruzione: testo.replace(/^.*?\bpost \d\b\s*/i, "") || "rendilo migliore" })).json();
+    return rispondi(r.errore || `✍️ POST ${pid} — ${r.post.titolo}\n\n${r.post.testo}`, "notizie");
+  }
   if (!agente && RASSEGNA.test(testo)) {               // rassegna IA: legge l'ultima (o ne prepara una nuova, ~1 minuto)
     const d = await (await alRegista(env, "/rassegna")).json(), ultima = d.ultime?.[0];
     const vecchia = !ultima || Date.now() - ultima.id > 7 * 864e5;
@@ -2325,6 +2403,8 @@ async function daTelegram(env, update, ctx) {
   if (/^\/spese/i.test(testo)) testo = "quanto ho speso questo mese";
   if (/^\/diario/i.test(testo)) testo = "leggimi il diario della settimana";
   if (/^\/rassegna/i.test(testo)) testo = "leggimi la rassegna";
+  if (/^\/notizie/i.test(testo)) testo = "notizie ia di oggi";
+  if (/^\/linkedin/i.test(testo)) testo = "post linkedin di oggi";
   if (/^\/frigo/i.test(testo)) testo = "cosa c'è nel frigo virtuale";
   if (/^\/schedine/i.test(testo)) testo = "le mie schedine";
   if (/^\/partite/i.test(testo)) testo = "rapporto delle partite";
@@ -2337,6 +2417,13 @@ async function daTelegram(env, update, ctx) {
     if (legame.domanda) {
       const r = await (await alRegista(env, "/risposta", { id: legame.progetto, domanda: legame.domanda, risposta: testo })).json();
       await invia(r.errore ? "⚠️ " + r.errore : "✅ Risposta consegnata: la squadra riprende il lavoro.");
+      return;
+    }
+    if (legame.post) {
+      const r = await (await alRegista(env, "/notizie/riscrivi", { nid: legame.notizia, pid: legame.post, istruzione: testo })).json();
+      if (r.errore) { await invia("⚠️ " + r.errore); return; }
+      await alRegista(env, "/notizie/telegram", { nid: legame.notizia, pid: legame.post });
+      await invia("✍️ Ecco la nuova versione, qui sopra. Può chiedere altre modifiche rispondendo al post.");
       return;
     }
     if (legame.nota) {
@@ -2690,6 +2777,7 @@ export default {
         return json({ errore: "Percorso sconosciuto." }, 404);
       }
       if (via === "/api/rassegna" || via === "/api/rassegna/conf" || via === "/api/rassegna/genera") return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
+      if (["/api/notizie", "/api/notizie/conf", "/api/notizie/genera", "/api/notizie/riscrivi"].includes(via)) return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
       if (via === "/api/cervelli/prova" && request.method === "POST") return json({ cervelli: await provaCervelli(env) });
       if (via === "/api/cervelli") {                    // elenco con fiducia (GET) o cambio di fiducia (POST {nome, fidato})
         if (request.method === "POST") {

@@ -161,6 +161,17 @@ Dopo le partite Jarvis cerca i risultati, segna vinta o persa e aggiorna il **bi
 Superato il **limite di perdita del mese** non propone più schedine fino al mese dopo. In chat: «rapporto delle partite», «le mie schedine»,
 «bilancio delle scommesse», `/partite`, `/schedine`. Jarvis non gioca: solo operatori autorizzati ADM, vietato ai minori.
 
+## Notizie IA del mattino e post LinkedIn (Team Immagine professionale)
+
+Ogni mattina alle 7:30 (ora, weekend, post e stile in Agenda → «Notizie IA del mattino e post LinkedIn») Jarvis cerca le novità
+sull'intelligenza artificiale: nuovi modelli e prodotti, IA nel lavoro e nelle aziende, regole e Garante, automotive. Su Telegram arrivano
+il notiziario con le fonti e **2 bozze di post LinkedIn** scritte con la sua voce da Referente IA (una breve di commento, una più ricca con una
+lezione pratica), ognuna in un messaggio da sola, da tenere premuta e copiare. Per cambiarne una basta **rispondere al post** con
+un'indicazione («più corto», «più personale», «aggiungi un esempio»): arriva la nuova versione. In Agenda ogni post ha *Copia* e *Riscrivi*.
+In chat: «notizie IA di oggi», «post LinkedIn», «riscrivi il post 1 più ironico»; su Telegram `/notizie` e `/linkedin`.
+I post non nominano l'azienda e non usano fatti interni; Jarvis non pubblica nulla: si pubblica a mano su LinkedIn.
+Se il Team Immagine professionale è approvato, i post li firma Beatrice (ghostwriter LinkedIn).
+
 ## Rassegna IA settimanale (Team IA)
 
 Ogni lunedì alle 8:30 (giorno e ora in Agenda → «Rassegna IA settimanale») il Team IA cerca sul web le novità su AI Act,
@@ -215,6 +226,12 @@ La torre, dall'alto in basso:
 | Team Tempo libero | Matteo (capo) eventi e serate, Sara gite e weekend fuori porta |
 | Team Tribunale | Ottavio giudice (capo), Leone difensore, Vera accusa, Ruggero portavoce di una giuria di 7: processo a un'idea o a un fatto, con verdetto motivato |
 | Team Mercato | Edoardo (capo) verdetto GO/PIVOT/NO-GO, Ludovica ricerca di mercato, Simone simula 12 clienti diversi che provano l'idea, Nora prezzo e piano di verifica reale |
+| Team Immagine professionale | Beatrice (capo) ghostwriter LinkedIn e post del mattino, Tiziano interventi e presentazioni |
+| Team Salute e prevenzione | Marta (capo) controlli, screening, prenotazioni e farmaci, Fabio andamento dei dati di Apple Salute (niente diagnosi) |
+| Team Acquisti e trattative | Giorgio (capo) confronti e momento giusto per comprare, Livia preparazione delle trattative |
+| Team Garage | Renato (capo) manutenzione di auto e moto e gomme, Elio costi reali, acquisto, leasing o noleggio |
+| Team Formazione | Ilaria (capo) piani di studio con esercizi, Piero tutor di inglese, Anna schede dei libri |
+| Team Sicurezza digitale | Max (capo) account, password, verifica in due passaggi, backup, Nadia verdetto sui messaggi sospetti (truffa o no) |
 | Piano terra | l'Archivio |
 
 **Come funziona un incarico**

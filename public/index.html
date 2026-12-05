@@ -438,6 +438,13 @@ textarea.campo{min-height:90px;resize:vertical}
           <label style="display:grid;gap:4px">Ricerca Gmail che trova l'email del report<input class="campo" id="repQuery" placeholder="from:no-reply-powerbi@microsoft.com"></label>
           <div class="fila"><button type="button" id="repSalva">Salva</button><button type="button" class="pieno" id="repOraBtn">Leggi l'ultimo report adesso</button></div>
           <p class="avviso" id="repInfo" aria-live="polite"></p><p id="repUltimo" style="margin:0"></p></div></section>
+      <section class="panel"><h2>Notizie IA del mattino e post LinkedIn</h2><p class="vuoto">Ogni mattina Jarvis cerca le novità sull'intelligenza artificiale (modelli, prodotti, lavoro, regole, automotive), gliele manda su Telegram con le fonti e prepara bozze di post LinkedIn da Referente IA, pronte da copiare. I post non parlano mai di fatti interni dell'azienda e Jarvis non pubblica nulla da solo. In chat: «notizie IA di oggi», «post LinkedIn», «riscrivi il post 1 più corto».</p>
+        <div style="display:grid;gap:8px;margin-top:8px">
+          <div class="fila"><label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px"><input type="checkbox" id="nwAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Ogni mattina alle</label><input class="campo" type="time" id="nwOra" style="width:auto" aria-label="Ora delle notizie">
+            <label class="fila" style="gap:6px"><input type="checkbox" id="nwWeekend"> anche nel weekend</label><label class="fila" style="gap:6px"><input type="checkbox" id="nwLinkedin"> con i post LinkedIn</label></div>
+          <input class="campo" id="nwStile" maxlength="400" placeholder="Stile dei post (facoltativo): es. diretto, con un pizzico di ironia, niente emoji, frasi brevi" aria-label="Stile dei post">
+          <div class="fila"><button type="button" id="nwSalva">Salva</button><button type="button" class="pieno" id="nwGenera">Prepara adesso</button></div>
+          <p class="avviso" id="nwInfo" aria-live="polite"></p><div id="nwPost" style="display:grid;gap:10px"></div><div id="nwUltima" style="white-space:pre-wrap;max-height:320px;overflow:auto;font-size:15px"></div></div></section>
       <section class="panel"><h2>Rassegna IA settimanale</h2><p class="vuoto">Il Team IA cerca le novità pubbliche su AI Act, legge italiana, Garante e scadenze, e gliele manda su Telegram con le fonti. Solo fonti pubbliche: nessun dato aziendale. In chat: «leggimi la rassegna» o «nuova rassegna».</p>
         <div style="display:grid;gap:8px;margin-top:8px">
           <div class="fila"><label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px"><input type="checkbox" id="raAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Ogni</label>
@@ -1542,7 +1549,30 @@ $('apriArchivio').onclick = apriArchivio;
 // ===== Agenda =====
 const GIORNI_SETT = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
 let AG = null;
-async function apriAgenda(){ apri('agenda'); caricaDiarioSalute(); caricaReport(); caricaRassegna(); await caricaAgenda(); caricaProattivo(); }
+async function apriAgenda(){ apri('agenda'); caricaDiarioSalute(); caricaReport(); caricaRassegna(); caricaNotizie(); await caricaAgenda(); caricaProattivo(); }
+// ----- notizie IA del mattino e post LinkedIn
+let NW = null;
+function mostraNotizie(n){
+  NW = n || null; $('nwUltima').textContent = n ? n.testo : 'Nessuna notizia ancora: prema «Prepara adesso».';
+  const box = $('nwPost'); box.replaceChildren();
+  (n ? n.post : []).forEach(p => { const s = document.createElement('div'); s.className = 'voce'; s.style.cssText = 'display:grid;gap:6px;white-space:pre-wrap';
+    const h = document.createElement('small'); h.textContent = 'POST LINKEDIN ' + p.id + ' · ' + p.titolo + (p.versione > 1 ? ' · versione ' + p.versione : '');
+    const t = document.createElement('div'); t.textContent = p.testo;
+    const f = document.createElement('div'); f.className = 'fila';
+    const copia = document.createElement('button'); copia.type = 'button'; copia.className = 'pieno'; copia.textContent = 'Copia';
+    copia.onclick = async () => { try { await navigator.clipboard.writeText(p.testo); copia.textContent = 'Copiato ✓'; } catch(_) { const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); copia.textContent = 'Selezionato: copi'; } setTimeout(() => copia.textContent = 'Copia', 2500); };
+    const ind = document.createElement('input'); ind.className = 'campo'; ind.placeholder = 'Come cambiarlo? es. più corto'; ind.maxLength = 300; ind.style.flex = '1 1 160px'; ind.setAttribute('aria-label', 'Indicazione per riscrivere il post ' + p.id);
+    const rif = document.createElement('button'); rif.type = 'button'; rif.textContent = 'Riscrivi';
+    rif.onclick = async () => { if (!ind.value.trim()) { ind.focus(); return; } rif.disabled = true; rif.textContent = 'Riscrivo…';
+      try { const r = await api('notizie/riscrivi', { nid: n.id, pid: p.id, istruzione: ind.value }); n.post = n.post.map(x => x.id === p.id ? r.post : x); mostraNotizie(n); }
+      catch(e) { $('nwInfo').textContent = e.message; rif.disabled = false; rif.textContent = 'Riscrivi'; } };
+    f.append(copia, ind, rif); s.append(h, t, f); box.append(s); });
+}
+async function caricaNotizie(){ try { const d = await api('notizie'); $('nwAttivo').checked = d.conf.attivo; $('nwOra').value = d.conf.ora; $('nwWeekend').checked = d.conf.weekend; $('nwLinkedin').checked = d.conf.linkedin; $('nwStile').value = d.conf.stile || ''; mostraNotizie(d.ultime[0]); } catch(_) {} }
+$('nwSalva').onclick = async () => { try { await api('notizie/conf', { attivo: $('nwAttivo').checked, ora: $('nwOra').value || '07:30', weekend: $('nwWeekend').checked, linkedin: $('nwLinkedin').checked, stile: $('nwStile').value }); $('nwInfo').textContent = 'Salvato.'; } catch(e) { $('nwInfo').textContent = e.message; } };
+$('nwGenera').onclick = async () => { const b = $('nwGenera'); b.disabled = true; $('nwInfo').textContent = 'Cerco le notizie e scrivo i post: circa un minuto…';
+  try { const r = await api('notizie/genera', {}); if (r.errore) $('nwInfo').textContent = r.errore; else { $('nwInfo').textContent = 'Pronte: mandate anche su Telegram.'; mostraNotizie(r.notizia); } } catch(e) { $('nwInfo').textContent = e.message; }
+  b.disabled = false; };
 function mostraRassegna(u){ $('raUltima').textContent = u ? u.testo : 'Nessuna rassegna ancora.'; }
 async function caricaRassegna(){ try { const d = await api('rassegna'); $('raAttivo').checked = d.conf.attivo; $('raGiorno').value = String(d.conf.giorno); $('raOra').value = d.conf.ora; mostraRassegna(d.ultime[0]); } catch(_) {} }
 $('raSalva').onclick = async () => { try { await api('rassegna/conf', { attivo: $('raAttivo').checked, giorno: Number($('raGiorno').value), ora: $('raOra').value || '08:30' }); $('raInfo').textContent = 'Salvato.'; } catch(e) { $('raInfo').textContent = e.message; } };
