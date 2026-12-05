@@ -1,3 +1,4 @@
+import { PRODOTTI_SCONTRINO } from "./cucina.js";
 // Vita quotidiana di Jarvis: controllo finanziario (spese, entrate, budget, scontrini), dati di Apple Salute e diario serale.
 // Tutto vive nell'archivio del Regista. "k" è il kit di funzioni del cervello passato da worker.js.
 import { adesso } from "./agenda.js";
@@ -55,7 +56,7 @@ export async function estraiMovimenti(env, testo, k) {
 export async function leggiScontrino(env, base64, mime, k, guarda) {
   const t = await guarda(env, base64, mime, "È uno scontrino, una ricevuta, una fattura o una bolletta? Rispondi solo con JSON: " +
     '{"scontrino":true|false,"importo":totale pagato in euro (numero) o null,"esercente":"nome","data":"YYYY-MM-DD" o null,' +
-    `"categoria":"una tra ${CATEGORIE_USCITA.join(", ")}","descrizione":"breve"}. Usa solo ciò che si legge, non inventare.`,
+    `"categoria":"una tra ${CATEGORIE_USCITA.join(", ")}","descrizione":"breve"${PRODOTTI_SCONTRINO}}. Usa solo ciò che si legge, non inventare.`,
     "Leggi documenti di spesa con precisione. Rispondi solo con un oggetto JSON valido.");
   try { const j = JSON.parse(String(t || "").match(/\{[\s\S]*\}/)?.[0] || "null"); return j && j.scontrino && numero(j.importo) ? j : null; } catch { return null; }
 }

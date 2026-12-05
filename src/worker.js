@@ -10,6 +10,7 @@ import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegr
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
 import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { RASSEGNA_BASE, scriviRassegna, eOraDellaRassegna } from "./rassegna.js";
+import { CUCINA_VUOTA, ZONE, leggiDieta, carica, scala, testoFrigo, calcolaSpesa, scriviSpesa, spuntaComprati, proponiPiatti, trovaPiatto, ingredientiDaTesto, contestoCucina, pastoDellOra, quanto } from "./cucina.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
 
@@ -109,6 +110,35 @@ async function scrivi(env, chiave, valore) {
   await env.MEMORIA.put(chiave, typeof valore === "string" ? valore : JSON.stringify(valore));
 }
 
+// Cucina: frigo virtuale, piatti, pasti confermati, lista della spesa automatica
+const CUC_FRIGO = /\bfrigo virtuale\b|\b(cosa|che cosa|che)\b.{0,25}(c'?[èe]|\bho\b|rimane|resta|rimast[oi]|avanza).{0,20}\b(frigo|freezer|dispensa)\b/i;
+const CUC_PROPONI = /\b(cosa|che cosa|che)\b.{0,15}\b(cucino|preparo|mangio|faccio da mangiare|posso cucinare|posso preparare)\b|\bidee? per (la )?(colazione|pranzo|cena|merenda)\b/i;
+const CUC_CONFERMA = /\b(ho|abbiamo) (appena |gi[àa] )?(cucinato|preparato|mangiato)\b|\bconferm\w* (il |la )?(pasto|piatto|ricetta)\b|\bpreparo (il|la) (prim|second|terz)/i;
+const CUC_SPESA = /\b(aggiorna|rifai|ricalcola|compila|prepara|fammi|calcola)\b.{0,15}\blista (della |per la )?spesa\b/i;
+const CUC_DIETA = /\b(la mia )?dieta\b.{0,30}\b(oggi|domani|pranzo|cena|colazione|cosa prevede|cosa dice)\b|\bcosa prevede la dieta\b/i;
+async function aggiornaSpesa(env) {                     // ricalcola la lista della spesa dalla dieta e dal frigo
+  const d = await (await alRegista(env, "/cucina")).json();
+  const r = await calcolaSpesa(env, d.cucina, adesso(), kit());
+  if (r.errore) return r;
+  return (await alRegista(env, "/cucina/spesa", { voci: r.voci })).json();
+}
+async function mettiInFrigo(env, s, ctx) {              // prodotti letti dallo scontrino → frigo virtuale (e poi lista ricalcolata)
+  if (!s?.prodotti?.length) return null;
+  const r = await (await alRegista(env, "/cucina/carico", { prodotti: s.prodotti })).json();
+  if (ctx?.waitUntil) ctx.waitUntil(aggiornaSpesa(env).catch(e => console.log("spesa", e.message)));
+  return r;
+}
+async function confermaPasto(env, testo, ctx) {
+  const d = await (await alRegista(env, "/cucina")).json(), c = d.cucina;
+  let piatto = trovaPiatto(c.proposte, testo), daProposte = !!piatto;
+  if (!piatto) piatto = await ingredientiDaTesto(env, c, testo, kit());
+  if (!piatto) return { errore: "Non ho capito cosa ha preparato: me lo dica con gli ingredienti principali." };
+  const r = await (await alRegista(env, "/cucina/pasto", { piatto: piatto.nome, pasto: c.proposte?.pasto || pastoDellOra(adesso().hhmm), ingredienti: piatto.ingredienti, chiudiProposte: daProposte })).json();
+  if (ctx?.waitUntil) ctx.waitUntil(aggiornaSpesa(env).catch(() => {}));
+  return { piatto, fatti: r.fatti || [] };
+}
+const testoConferma = r => `Buon appetito. Ho segnato «${r.piatto.nome}»` + (r.fatti.length ? ` e aggiornato il frigo: ` + r.fatti.map(f => f.finito ? `${f.nome} finito` : `${f.nome} ne restano ${quanto({ quantita: f.resta, unita: f.unita })}`).join(", ") + "." : ", ma non ho trovato i suoi ingredienti nel frigo virtuale.") + " La lista della spesa si aggiorna da sola.";
+const testoProposte = p => `Per ${p.pasto} le propongo:\n` + p.piatti.map((x, i) => `${i + 1}. ${x.nome}${x.minuti ? ` (${x.minuti} min)` : ""} — ${x.perche}${x.mancano.length ? ` Manca: ${x.mancano.join(", ")}.` : ""}`).join("\n") + "\nQuando l'ha preparato mi dica «ho preparato il primo» (o il nome del piatto) e aggiorno il frigo.";
 const RASSEGNA = /\brassegna\b|\bnovit[àa] (normative|sull'ia|sull'intelligenza artificiale|dell'ai act)\b/i;
 const RASSEGNA_NUOVA = /\b(nuova|aggiorna|aggiornata|rifai|genera|prepara|fammi)\b/i;
 const REPORT_RICHIESTA = /\b(leggimi|leggi|dimmi|com'è|com'e|come va|cosa dice|riassumi|riassumimi|ultimo|arrivato)(?![\wàèéìòù])[^?]*\breport\b|\breport\b[^?]*\b(serale|di oggi|di stasera|di ieri|via e-?mail|arrivato|power ?bi)\b/i;
@@ -778,6 +808,9 @@ async function contestoVita(db, con, q) {
   if (vuole.salute) { const t = testoSalute((await db.get("salute")) || { giorni: {} }, 7); if (t) parti.push(t); }
   if (vuole.finanze) { const f = await db.get("finanze"); if (f) { const t = testoFinanze({ ...FINANZE_VUOTE(), ...f }); if (t) parti.push("Controllo finanziario — " + t); } }
   if (vuole.diario) { const t = testoDiario((await db.get("diario")) || [], 7, false); if (t) parti.push(t); }
+  const casa = /^life-(nutrizionista|capo)/.test(ruolo) || /^casa-/.test(ruolo)
+    || /\b(frigo|dieta|spesa|cucin|ricett|pranzo|cena|colazione|piatt|mangi)/i.test(q);
+  if (casa) { const c = await db.get("cucina"); if (c) parti.push(contestoCucina({ ...CUCINA_VUOTA(), ...c }, adesso(), (await db.get("liste")) || {})); }
   return parti.join("\n\n");
 }
 async function vitaPerBriefing(db, tipo) {
@@ -992,6 +1025,31 @@ export class Regista {
       await db.put("rassegnaConf", c); return json({ conf: c });
     }
     if (via === "/rassegna/genera") return json(await this.faiRassegna());
+    if (via.startsWith("/cucina")) return this.inFilaMem(async () => {          // cucina: dieta, frigo virtuale, proposte, lista della spesa
+      const c = { ...CUCINA_VUOTA(), ...((await db.get("cucina")) || {}) }, liste = (await db.get("liste")) || {}, k = kit(), oggi = adesso().data;
+      const salva = () => db.put("cucina", c);
+      if (via === "/cucina") return json({ cucina: c, spesa: liste.spesa || [] });
+      if (via === "/cucina/dieta") { c.dieta = corpo.dieta || null; await salva(); return json({ ok: true }); }
+      if (via === "/cucina/carico") { const agg = carica(c, corpo.prodotti, k, oggi), sp = spuntaComprati(liste, agg); await salva(); await db.put("liste", liste); return json({ aggiunti: agg.length, spuntati: sp, cucina: c }); }
+      if (via === "/cucina/aggiungi") { carica(c, [corpo.prodotto || {}], k, oggi); await salva(); return json({ cucina: c }); }
+      if (via === "/cucina/modifica") {
+        const x = c.frigo.find(i => i.id === corpo.id);
+        if (x && corpo.elimina) c.frigo = c.frigo.filter(i => i.id !== corpo.id);
+        else if (x) { if (corpo.quantita !== undefined) { const q = Number(corpo.quantita); if (isFinite(q) && q <= 0) c.frigo = c.frigo.filter(i => i.id !== corpo.id); else if (isFinite(q)) x.quantita = Math.round(q * 100) / 100; }
+          if (ZONE.includes(corpo.zona)) x.zona = corpo.zona; }
+        await salva(); return json({ cucina: c });
+      }
+      if (via === "/cucina/pasto") {
+        const fatti = scala(c, corpo.ingredienti);
+        c.pasti.push({ data: oggi, ora: adesso().hhmm, pasto: pulisci(corpo.pasto || "", 20), piatto: pulisci(corpo.piatto || "pasto", 80) }); c.pasti = c.pasti.slice(-60);
+        if (corpo.chiudiProposte) c.proposte = null;
+        await salva(); return json({ fatti, cucina: c });
+      }
+      if (via === "/cucina/proposte") { c.proposte = corpo.proposte || null; await salva(); return json({ ok: true }); }
+      if (via === "/cucina/spesa") { const n = scriviSpesa(liste, corpo.voci || [], idNuovo); await db.put("liste", liste); return json({ nuove: n, spesa: liste.spesa }); }
+      if (via === "/cucina/contesto") return json({ testo: contestoCucina(c, adesso(), liste) });
+      return json({ errore: "Percorso sconosciuto." }, 404);
+    });
     if (via === "/agenda" && request.method === "GET") {
       const docs = ((await db.get("documenti")) || []).map(({ testo, ...d }) => d);
       return json({ ...(await agenda()), liste: (await db.get("liste")) || {}, documenti: docs, ultimoBriefing: (await db.get("ultimoBriefing")) || null });
@@ -1340,6 +1398,27 @@ async function chat(env, corpo, ctx) {
     // ---- diario
     const prot = await protocolli(env), scelto = trovaProtocollo(prot.lista, testo);
     if (scelto) return rispondi(await testoProtocollo(env, scelto), "protocollo", { protocollo: { nome: scelto.id, ...scelto } });
+    // ---- cucina
+    if (CUC_SPESA.test(testo)) {
+      const r = await aggiornaSpesa(env);
+      if (r.errore) return rispondi(r.errore + " La carichi in Cucina o su Telegram con la didascalia «dieta».", "cucina");
+      const voci = (r.spesa || []).filter(x => !x.fatto);
+      return rispondi(voci.length ? `Lista della spesa aggiornata: ${voci.map(x => x.testo).join(", ")}.` : "Ha già tutto quello che serve per i prossimi giorni: la lista è vuota.", "cucina", { parlato: voci.length ? `Lista aggiornata: ${voci.length} cose da comprare. Le trova scritte qui e in Cucina.` : undefined });
+    }
+    if (CUC_FRIGO.test(testo)) { const d = await (await alRegista(env, "/cucina")).json(); return rispondi(testoFrigo({ ...CUCINA_VUOTA(), ...d.cucina }), "cucina"); }
+    if (CUC_CONFERMA.test(testo) && !/\bspesa\b/i.test(testo)) {
+      const r = await confermaPasto(env, testo, ctx);
+      return rispondi(r.errore || testoConferma(r), "cucina");
+    }
+    if (CUC_PROPONI.test(testo)) {
+      const d = await (await alRegista(env, "/cucina")).json(), ora = adesso();
+      const pasto = (testo.match(/\b(colazione|spuntino|pranzo|merenda|cena)\b/i)?.[1] || pastoDellOra(ora.hhmm)).toLowerCase();
+      const r = await proponiPiatti(env, { ...CUCINA_VUOTA(), ...d.cucina }, ora, pasto, kit(), testo);
+      if (r.errore) return rispondi(r.errore, "cucina");
+      await alRegista(env, "/cucina/proposte", { proposte: r.proposte });
+      return rispondi(testoProposte(r.proposte), "cucina", { parlato: `Per ${pasto} le propongo ` + r.proposte.piatti.map(x => x.nome).join(", oppure ") + ". I dettagli sono qui nella chat." });
+    }
+    if (CUC_DIETA.test(testo)) { const t = (await (await alRegista(env, "/cucina/contesto")).json()).testo; return rispondi(t.split("\nFRIGO VIRTUALE")[0], "cucina"); }
     const diarioConf = RE_VITA.diario.test(testo) ? null : await (await alRegista(env, "/diario")).json().then(d => d.conf).catch(() => null);
     const finestraDiario = diarioConf?.aperto > Date.now() && !/[?]\s*$/.test(testo) && ![RE_VITA.movimento, RE_VITA.budget, RE_VITA.riepilogo, RA.promemoria, RA.sveglia, RA.briefing, RA.sentinella].some(re => re.test(testo)) && !(RA.lista.test(testo) && RA.listaAzione.test(testo));
     if (finestraDiario && /^\s*(salta|non ora|stasera no|no grazie|dopo)\b/i.test(testo)) { await alRegista(env, "/diario/conf", { chiudi: true }); return rispondi("Nessun problema, ci sentiamo domani sera.", "diario"); }
@@ -1670,6 +1749,15 @@ async function daTelegram(env, update, ctx) {
     if (!f?.file_path) { await invia("Non riesco a scaricare il file."); return; }
     const buf = await (await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${f.file_path}`)).arrayBuffer();
     const didascalia = String(m.caption || "").trim();
+    if (/\bdieta\b/i.test(didascalia)) {                       // la dieta della nutrizionista
+      const r = await leggiDieta(env, { base64: inBase64(buf), mime }, kit(), guarda);
+      if (r.errore) { await invia(r.errore); return; }
+      await alRegista(env, "/cucina/dieta", { dieta: r.dieta });
+      const s = await aggiornaSpesa(env).catch(() => ({}));
+      const voci = (s.spesa || []).filter(x => !x.fatto);
+      await invia(`🥗 Dieta caricata: «${r.dieta.nome}», ${r.dieta.giorni.length} ${r.dieta.giorni.length === 1 ? "schema" : "giorni"}.` + (voci.length ? `\n\n🛒 Lista della spesa per i prossimi 7 giorni:\n• ${voci.map(x => x.testo).join("\n• ")}` : "") + "\n\nLa trova in Cucina, nella pagina.");
+      return;
+    }
     if (doc || /\b(archivia|salva|conserva|tieni)\b/i.test(didascalia)) {
       const r = await leggiDocumento(env, buf, mime, doc?.file_name || "", kit());
       if (r.errore) { await invia(r.errore); return; }
@@ -1682,7 +1770,8 @@ async function daTelegram(env, update, ctx) {
       if (s) {
         const r = await (await alRegista(env, "/finanze/aggiungi", { movimenti: [{ importo: s.importo, tipo: "uscita", categoria: s.categoria, descrizione: s.esercente || s.descrizione, data: s.data }], fonte: "scontrino" })).json();
         const x = r.aggiunti?.[0];
-        if (x) { await invia(`🧾 Registrato: ${conEuro(x.importo)} in ${x.categoria}${x.descrizione ? " (" + x.descrizione + ")" : ""}, ${x.data}.\nSe è sbagliato scriva «cancella l'ultima spesa».`); return; }
+        const fr = await mettiInFrigo(env, s, ctx).catch(() => null);
+        if (x) { await invia(`🧾 Registrato: ${conEuro(x.importo)} in ${x.categoria}${x.descrizione ? " (" + x.descrizione + ")" : ""}, ${x.data}.` + (fr?.aggiunti ? `\n🧊 Messi nel frigo virtuale: ${fr.aggiunti} prodotti${fr.spuntati ? `, ${fr.spuntati} spuntati dalla lista della spesa` : ""}.` : "") + `\nSe è sbagliato scriva «cancella l'ultima spesa».`); return; }
       }
       if (didascalia) { await invia("Non riesco a leggere il totale dello scontrino: me lo scriva, per esempio «ho speso 23,40 euro da Esselunga»."); return; }
     }
@@ -1700,6 +1789,8 @@ async function daTelegram(env, update, ctx) {
   if (/^\/spese/i.test(testo)) testo = "quanto ho speso questo mese";
   if (/^\/diario/i.test(testo)) testo = "leggimi il diario della settimana";
   if (/^\/rassegna/i.test(testo)) testo = "leggimi la rassegna";
+  if (/^\/frigo/i.test(testo)) testo = "cosa c'è nel frigo virtuale";
+  if (/^\/cucino/i.test(testo)) testo = "cosa cucino?";
   if (!testo) return;
   await tg(env, "sendChatAction", { chat_id: conf.chatId, action: "typing" });
   const rif = m.reply_to_message?.message_id;
@@ -1983,6 +2074,50 @@ export default {
         return json({ bot: me.username, codice, link: `https://t.me/${me.username}?start=${codice}` });
       }
       if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
+      if (via.startsWith("/api/cucina")) {
+        const file = () => { const mime = /^image\/(jpeg|png|webp|heic)$|^application\/pdf$/.test(corpo.tipo || "") ? corpo.tipo : null, dati = String(corpo.dati || "");
+          return mime && dati && dati.length < 14e6 ? { base64: dati, mime } : null; };
+        if (via === "/api/cucina") return alRegista(env, "/cucina");
+        if (request.method !== "POST") return json({ errore: "Metodo non ammesso." }, 405);
+        if (via === "/api/cucina/dieta") {
+          if (corpo.elimina) { await alRegista(env, "/cucina/dieta", { dieta: null }); return json({ ok: true }); }
+          const f = file(); if (!f && !corpo.testo) return json({ errore: "Serve una foto, un PDF o il testo della dieta." }, 400);
+          const r = await leggiDieta(env, f || { testo: pulisci(corpo.testo, 20000) }, kit(), guarda);
+          if (r.errore) return json(r, 400);
+          await alRegista(env, "/cucina/dieta", { dieta: r.dieta });
+          const s = await aggiornaSpesa(env).catch(e => ({ errore: e.message }));
+          return json({ dieta: r.dieta, spesa: s.spesa || [], avviso: s.errore || null });
+        }
+        if (via === "/api/cucina/scontrino") {
+          const f = file(); if (!f) return json({ errore: "Serve una foto o un PDF dello scontrino." }, 400);
+          const s = await leggiScontrino(env, f.base64, f.mime, kit(), guarda);
+          if (!s) return json({ errore: "Non riesco a leggere lo scontrino: provi con una foto più dritta e illuminata." }, 400);
+          const fin = await (await alRegista(env, "/finanze/aggiungi", { movimenti: [{ importo: s.importo, tipo: "uscita", categoria: s.categoria, descrizione: s.esercente || s.descrizione, data: s.data }], fonte: "scontrino" })).json();
+          const fr = await mettiInFrigo(env, s, null);
+          const sp = fr ? await aggiornaSpesa(env).catch(() => null) : null;
+          return json({ spesa: fin.aggiunti?.[0] || null, messiInFrigo: fr?.aggiunti || 0, spuntati: fr?.spuntati || 0, lista: sp?.spesa || null });
+        }
+        if (via === "/api/cucina/spesa") { const r = await aggiornaSpesa(env); return json(r, r.errore ? 400 : 200); }
+        if (via === "/api/cucina/proposte") {
+          const d = await (await alRegista(env, "/cucina")).json(), ora = adesso();
+          const r = await proponiPiatti(env, { ...CUCINA_VUOTA(), ...d.cucina }, ora, ["colazione", "spuntino", "pranzo", "merenda", "cena"].includes(corpo.pasto) ? corpo.pasto : pastoDellOra(ora.hhmm), kit(), pulisci(corpo.richiesta || "", 300));
+          if (r.errore) return json(r, 400);
+          await alRegista(env, "/cucina/proposte", { proposte: r.proposte }); return json(r);
+        }
+        if (via === "/api/cucina/conferma") {
+          if (Number.isInteger(corpo.indice)) {
+            const d = await (await alRegista(env, "/cucina")).json(), p = d.cucina.proposte?.piatti?.[corpo.indice];
+            if (!p) return json({ errore: "Proposta non trovata: chieda di nuovo cosa cucinare." }, 400);
+            const r = await (await alRegista(env, "/cucina/pasto", { piatto: p.nome, pasto: d.cucina.proposte.pasto, ingredienti: p.ingredienti, chiudiProposte: true })).json();
+            ctx.waitUntil(aggiornaSpesa(env).catch(() => {}));
+            return json({ testo: testoConferma({ piatto: p, fatti: r.fatti || [] }), cucina: r.cucina });
+          }
+          const r = await confermaPasto(env, pulisci(corpo.testo || "", 400), ctx);
+          return json(r.errore ? r : { testo: testoConferma(r) }, r.errore ? 400 : 200);
+        }
+        if (via === "/api/cucina/aggiungi" || via === "/api/cucina/modifica") return alRegista(env, via.slice(4), corpo);
+        return json({ errore: "Percorso sconosciuto." }, 404);
+      }
       if (via === "/api/rassegna" || via === "/api/rassegna/conf" || via === "/api/rassegna/genera") return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
       if (via === "/api/cervelli/prova" && request.method === "POST") return json({ cervelli: await provaCervelli(env) });
       if (via === "/api/cervelli") {                    // elenco con fiducia (GET) o cambio di fiducia (POST {nome, fidato})
@@ -2011,6 +2146,7 @@ export default {
         if (!mime || !dati || dati.length > 14e6) return json({ errore: "Serve una foto o un PDF di massimo 10 MB." }, 400);
         const s = await leggiScontrino(env, dati, mime, kit(), guarda);
         if (!s) return json({ errore: "Non riesco a leggere un totale: è uno scontrino?" }, 400);
+        await mettiInFrigo(env, s, ctx).catch(() => null);
         return alRegista(env, "/finanze/aggiungi", { movimenti: [{ importo: s.importo, tipo: "uscita", categoria: s.categoria, descrizione: s.esercente || s.descrizione, data: s.data }], fonte: "scontrino" });
       }
       if (via === "/api/registro" && request.method === "GET") return json({ voci: (await leggi(env, "registro", [])).slice().reverse() });

@@ -222,6 +222,44 @@ textarea.campo{min-height:90px;resize:vertical}
 @media (max-width:900px){.boot-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 150px auto minmax(0,1fr) auto;gap:10px;padding:max(18px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
   .boot-tit,.boot-giu{grid-column:1}.boot-tit{grid-row:1}.boot-giu{grid-row:5}.boot-tit h2{font-size:22px}.boot-sx{grid-column:1;grid-row:3}.boot-dx{grid-column:1;grid-row:4;align-self:start;min-height:0;overflow:hidden}.boot-log{height:100%;max-height:18vh}.boot-sx{max-height:46vh;overflow:hidden}.rb{padding:3px 0;font-size:10px}.rb .s{min-height:9px}}
 @media (max-width:900px){.hud{grid-template-rows:auto auto minmax(0,1fr) auto}#centro{grid-row:3}.chat{grid-row:4}#striscia{grid-row:2;display:flex;gap:6px;overflow-x:auto;grid-column:1;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}#striscia::-webkit-scrollbar{display:none}}
+/* ---- Cucina: il frigo virtuale */
+.cucina-griglia{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:860px){.cucina-griglia{grid-template-columns:minmax(300px,400px) minmax(0,1fr);align-items:start}}
+.frigo{position:relative;width:min(100%,360px);margin:0 auto;display:grid;grid-template-rows:auto auto;gap:8px;perspective:1600px}
+.vano{position:relative;border-radius:16px;border:2px solid rgba(46,168,255,.55);background:linear-gradient(180deg,rgba(10,30,48,.95),rgba(4,14,24,.98));box-shadow:inset 0 0 40px rgba(0,0,0,.6),0 0 22px rgba(46,168,255,.18);min-height:150px;transform-style:preserve-3d}
+.vano.grande{min-height:330px}
+.interno{position:relative;padding:12px 12px 10px;display:grid;gap:0;min-height:inherit;border-radius:14px;overflow:hidden}
+.interno::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(190,235,255,.28),transparent 65%);opacity:0;transition:opacity .5s .55s}
+.frigo.aperto .interno::before{opacity:1;animation:luceFrigo 1.4s .55s 1}
+@keyframes luceFrigo{0%{opacity:0}12%{opacity:.9}18%{opacity:.25}30%{opacity:1}100%{opacity:1}}
+.ripiano{position:relative;display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;padding:8px 2px 10px;min-height:56px;border-bottom:2px solid rgba(160,220,255,.22);box-shadow:0 6px 10px -8px rgba(160,220,255,.5)}
+.ripiano:last-child{border-bottom:0;box-shadow:none}
+.ripiano.cassetto{margin-top:4px;border:1px solid rgba(160,220,255,.25);border-radius:8px;background:rgba(53,242,160,.05);padding:8px 6px}
+.ripiano .tit{position:absolute;right:4px;top:2px;font:600 9px Orbitron,sans-serif;letter-spacing:.15em;color:rgba(160,220,255,.45);text-transform:uppercase;pointer-events:none}
+.cibo{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:3px 9px;border-radius:999px;border:1px solid rgba(46,168,255,.45);background:rgba(46,168,255,.12);color:var(--ink);font:500 14px Rajdhani,sans-serif;letter-spacing:0;text-transform:none;cursor:pointer;opacity:0;transform:translateY(6px) scale(.96)}
+.frigo.aperto .cibo{animation:ciboEntra .45s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes ciboEntra{to{opacity:1;transform:none}}
+.cibo small{color:var(--c1);font-weight:600}
+.cibo.scade{border-color:var(--warn);background:rgba(255,179,71,.14)}
+.cibo.scaduto{border-color:var(--err);background:rgba(255,90,90,.14)}
+.anta{position:absolute;inset:-2px;border-radius:16px;border:2px solid var(--c1);background:linear-gradient(135deg,#0d2238 0%,#0a1a2c 55%,#0e2a44 100%);box-shadow:0 0 24px rgba(46,168,255,.3),inset 0 0 30px rgba(46,168,255,.08);transform-origin:left center;transition:transform 1.15s cubic-bezier(.25,.8,.25,1);backface-visibility:hidden;display:grid;place-items:center;z-index:2;cursor:pointer}
+.anta::after{content:"";position:absolute;right:16px;top:22%;width:7px;height:56%;border-radius:4px;background:linear-gradient(180deg,var(--c1),var(--c2));box-shadow:0 0 12px var(--c1)}
+.vano:not(.grande) .anta::after{top:auto;bottom:16px;height:40%}
+.anta b{font:700 14px Orbitron,sans-serif;letter-spacing:.3em;color:var(--c1);text-shadow:0 0 10px rgba(46,168,255,.7)}
+.anta span{display:block;font:500 13px Rajdhani,sans-serif;color:var(--ink);opacity:.8;text-align:center;letter-spacing:.05em}
+.frigo.aperto .anta{transform:rotateY(-108deg)}
+.frigo.aperto .vano:first-child .anta{transition-delay:.15s}
+.dispensa{border:1px solid rgba(255,209,102,.4);border-radius:12px;background:linear-gradient(180deg,rgba(40,30,10,.35),rgba(10,10,6,.4));padding:10px}
+.dispensa h3{margin:0 0 6px;font:600 11px Orbitron,sans-serif;letter-spacing:.25em;color:var(--oro)}
+.dispensa .cibo{border-color:rgba(255,209,102,.45);background:rgba(255,209,102,.1)}
+.dispensa .cibo small{color:var(--oro)}
+.piatto{border:1px solid rgba(46,168,255,.3);border-radius:10px;padding:10px 12px;display:grid;gap:6px}
+.piatto h4{margin:0;font:600 17px Rajdhani,sans-serif;color:var(--ink)}
+.piatto details summary{cursor:pointer;color:var(--c1)}
+.voce-spesa{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:6px;min-height:40px;border-bottom:1px solid rgba(46,168,255,.12)}
+.voce-spesa.fatta span{text-decoration:line-through;opacity:.55}
+.tag-auto{font:600 10px Orbitron,sans-serif;letter-spacing:.12em;color:var(--ok);border:1px solid rgba(53,242,160,.4);border-radius:999px;padding:2px 7px}
+@media (prefers-reduced-motion:reduce){.anta{transition:none}.frigo.aperto .cibo{animation:none;opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}#boot .rb{transition:none}}
 </style>
 </head>
@@ -230,7 +268,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCollegamenti">Collegamenti<span class="badge" id="badgeColl" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCucina">Cucina</button><button type="button" id="apriCollegamenti">Collegamenti<span class="badge" id="badgeColl" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <div id="striscia" aria-label="Riepilogo"></div>
   <aside id="sx">
@@ -401,6 +439,40 @@ textarea.campo{min-height:90px;resize:vertical}
         <form id="fiNuovo" class="fila"><input class="campo" id="fiTesto" maxlength="300" placeholder="Es. 23,40 euro Esselunga · ieri 50 di benzina · stipendio 1.800" style="flex:1 1 260px" aria-label="Nuovo movimento"><button class="pieno" type="submit">Aggiungi</button></form>
         <div class="fila" style="margin-top:8px"><label style="display:inline-grid;place-items:center;min-height:44px;padding:0 16px;border:1px solid var(--c1);border-radius:3px 10px 3px 10px;background:rgba(46,168,255,.18);color:var(--c1);cursor:pointer">Foto dello scontrino<input type="file" id="fiFoto" accept="image/*,application/pdf" hidden></label><button type="button" id="fiCsv">Esporta CSV</button></div>
         <p class="avviso" id="fiInfo" aria-live="polite"></p><div id="fiMovimenti"></div></section>
+    </div>
+  </div>
+</div>
+
+<div class="velo" id="cucina" role="dialog" aria-modal="true" aria-labelledby="cuT">
+  <div class="scheda" style="max-width:1040px">
+    <div class="testa"><div><h2 id="cuT">CUCINA</h2><p>Il frigo virtuale del Team Casa. Si riempie con gli scontrini della spesa, si svuota quando conferma un pasto; la lista della spesa si compila da sola dalla dieta. A voce: «cosa cucino?», «ho preparato il primo», «cosa c'è in frigo?».</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div class="fila" style="margin-bottom:12px">
+      <label class="pieno" style="display:inline-grid;place-items:center;min-height:44px;padding:0 14px;border:1px solid var(--c1);border-radius:3px 10px 3px 10px;background:rgba(46,168,255,.18);color:var(--c1);cursor:pointer">🧾 Carica scontrino<input type="file" id="cuScontrino" accept="image/*,application/pdf" hidden></label>
+      <label style="display:inline-grid;place-items:center;min-height:44px;padding:0 14px;border:1px solid var(--c1);border-radius:3px 10px 3px 10px;color:var(--c1);cursor:pointer">🥗 Carica dieta<input type="file" id="cuDieta" accept="image/*,application/pdf" hidden></label>
+      <button type="button" id="cuProponi">🍳 Cosa cucino?</button><button type="button" id="cuSpesa">🛒 Ricalcola la spesa</button>
+    </div>
+    <p class="avviso" id="cuInfo" aria-live="polite"></p>
+    <div class="cucina-griglia">
+      <div>
+        <div class="frigo" id="frigo">
+          <div class="vano"><div class="interno" id="cuFreezer"></div><div class="anta" data-apri-frigo><div><b>FREEZER</b><span id="cuNFreezer"></span></div></div></div>
+          <div class="vano grande"><div class="interno" id="cuFrigo"></div><div class="anta" data-apri-frigo><div><b>FRIGO</b><span id="cuNFrigo"></span></div></div></div>
+        </div>
+        <div class="dispensa" style="margin-top:10px"><h3>DISPENSA</h3><div id="cuDispensa" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
+        <section class="panel" id="cuEditor" hidden style="margin-top:10px"><h2 id="cuEdNome">Alimento</h2>
+          <div class="fila"><input class="campo" id="cuEdQ" type="number" min="0" step="any" inputmode="decimal" style="width:120px" aria-label="Quantità"><span id="cuEdU"></span>
+            <select class="campo" id="cuEdZona" style="width:auto" aria-label="Dove"><option value="frigo">frigo</option><option value="freezer">freezer</option><option value="dispensa">dispensa</option></select></div>
+          <div class="fila" style="margin-top:8px"><button type="button" class="pieno" id="cuEdSalva">Salva</button><button type="button" class="rosso" id="cuEdTogli">Finito</button><button type="button" id="cuEdChiudi">Annulla</button></div></section>
+        <form class="fila" id="cuAggiungi" style="margin-top:10px"><input class="campo" id="cuAgNome" maxlength="60" placeholder="Aggiungi a mano: es. uova" style="flex:1 1 150px" aria-label="Alimento"><input class="campo" id="cuAgQ" type="number" min="0" step="any" inputmode="decimal" placeholder="q.tà" style="width:80px" aria-label="Quantità">
+          <select class="campo" id="cuAgU" style="width:auto" aria-label="Unità"><option>pz</option><option>g</option><option>ml</option></select><select class="campo" id="cuAgZona" style="width:auto" aria-label="Dove"><option value="frigo">frigo</option><option value="freezer">freezer</option><option value="dispensa">dispensa</option></select><button type="submit">+</button></form>
+      </div>
+      <div style="display:grid;gap:14px">
+        <section class="panel"><h2>Oggi dalla dieta</h2><div id="cuDietaOggi"></div></section>
+        <section class="panel"><h2>Proposte della chef</h2><div id="cuProposte" style="display:grid;gap:10px"></div></section>
+        <section class="panel"><h2>Lista della spesa</h2><div id="cuLista"></div>
+          <form class="fila" id="cuListaF" style="margin-top:8px"><input class="campo" id="cuListaT" maxlength="80" placeholder="Aggiungi alla lista" style="flex:1 1 200px" aria-label="Aggiungi alla lista"><button type="submit">Aggiungi</button></form></section>
+        <section class="panel"><h2>Ultimi pasti</h2><div id="cuPasti" class="vuoto"></div></section>
+      </div>
     </div>
   </div>
 </div>
@@ -1423,6 +1495,93 @@ function disegnaFinanze(){
     r.append(d, t, v, x); mb.append(r); });
 }
 $('apriFinanze').onclick = () => { apri('finanze'); FI_MESE = null; caricaFinanze(); };
+
+// ---------------------------------------------------------------------------------------- Cucina ---
+let CU = null, CU_SEL = null;
+const EMOJI_CIBO = { verdura: '🥦', frutta: '🍎', carne: '🥩', pesce: '🐟', latticini: '🧀', uova: '🥚', cereali: '🌾', legumi: '🫘', condimenti: '🫒', bevande: '🧃', surgelati: '🧊', dolci: '🍫', altro: '🍽️' };
+const quantoCibo = x => x.quantita == null ? '' : x.unita === 'g' && x.quantita >= 1000 ? (Math.round(x.quantita / 100) / 10) + ' kg' : x.unita === 'ml' && x.quantita >= 1000 ? (Math.round(x.quantita / 100) / 10) + ' l' : x.quantita + ' ' + x.unita;
+function giorniA(data){ if (!data) return null; return Math.round((new Date(data + 'T12:00:00') - new Date(new Date().toISOString().slice(0, 10) + 'T12:00:00')) / 864e5); }
+function chipCibo(x, i){
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'cibo'; b.style.animationDelay = (0.7 + i * 0.04) + 's';
+  const g = giorniA(x.scadenza); if (g != null && g < 0) b.classList.add('scaduto'); else if (g != null && g <= 2) b.classList.add('scade');
+  b.title = x.scadenza ? 'Scade il ' + x.scadenza : '';
+  b.textContent = (EMOJI_CIBO[x.categoria] || '🍽️') + ' ' + x.nome + ' ';
+  const s = document.createElement('small'); s.textContent = quantoCibo(x); b.append(s);
+  b.onclick = () => apriEditorCibo(x); return b;
+}
+function ripiano(titolo, voci, cassetto, base){ const r = document.createElement('div'); r.className = 'ripiano' + (cassetto ? ' cassetto' : '');
+  const t = document.createElement('span'); t.className = 'tit'; t.textContent = titolo; r.append(t); voci.forEach((x, i) => r.append(chipCibo(x, base + i))); return r; }
+function disegnaCucina(){
+  const c = CU.cucina, f = c.frigo || [], per = z => f.filter(x => x.zona === z);
+  const frigo = per('frigo'), alto = frigo.filter(x => ['latticini', 'uova', 'dolci', 'bevande'].includes(x.categoria)),
+    medio = frigo.filter(x => ['carne', 'pesce', 'condimenti', 'altro', 'cereali', 'legumi', 'surgelati'].includes(x.categoria)), basso = frigo.filter(x => ['verdura', 'frutta'].includes(x.categoria));
+  $('cuFrigo').replaceChildren(ripiano('latticini', alto, false, 0), ripiano('carne e pesce', medio, false, alto.length), ripiano('frutta e verdura', basso, true, alto.length + medio.length));
+  const fz = per('freezer'); $('cuFreezer').replaceChildren(ripiano('surgelati', fz, false, 0));
+  const ds = per('dispensa'); $('cuDispensa').replaceChildren(...ds.map((x, i) => { const ch = chipCibo(x, i); ch.style.opacity = 1; ch.style.transform = 'none'; return ch; }));
+  if (!ds.length) $('cuDispensa').innerHTML = '<span class="vuoto">Vuota.</span>';
+  $('cuNFrigo').textContent = frigo.length ? frigo.length + ' alimenti' : 'vuoto'; $('cuNFreezer').textContent = fz.length ? fz.length + ' alimenti' : 'vuoto';
+  // dieta di oggi
+  const dOggi = $('cuDietaOggi'); dOggi.replaceChildren();
+  if (!c.dieta) dOggi.innerHTML = '<p class="vuoto">Nessuna dieta caricata. Prema «Carica dieta» (foto o PDF della nutrizionista) oppure la mandi su Telegram con la didascalia «dieta».</p>';
+  else { const nomi = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'], oggi = nomi[new Date().getDay()];
+    const g = c.dieta.giorni.find(x => x.giorno === oggi) || c.dieta.giorni.find(x => /ogni|tutti|sempre/.test(x.giorno)) || c.dieta.giorni[new Date().getDay() % c.dieta.giorni.length];
+    const h = document.createElement('p'); h.className = 'vuoto'; h.textContent = c.dieta.nome + ' · ' + oggi; dOggi.append(h);
+    (g?.pasti || []).forEach(p => { const r = document.createElement('div'); r.className = 'row'; const b = document.createElement('b'); b.textContent = p.pasto; b.style.minWidth = '88px'; b.style.color = 'var(--c1)';
+      const s = document.createElement('span'); s.textContent = p.descrizione || p.alimenti.map(a => a.nome).join(', '); r.append(b, s); dOggi.append(r); });
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'rosso'; x.textContent = 'Togli la dieta'; x.style.marginTop = '8px';
+    x.onclick = () => conferma(x, async () => { await api('cucina/dieta', { elimina: true }); caricaCucina(); }); dOggi.append(x); }
+  // proposte
+  const pr = $('cuProposte'); pr.replaceChildren();
+  if (!c.proposte?.piatti?.length) pr.innerHTML = '<p class="vuoto">Prema «Cosa cucino?»: la chef propone fino a tre piatti con quello che ha in frigo, seguendo la dieta.</p>';
+  else c.proposte.piatti.forEach((p, i) => { const d = document.createElement('div'); d.className = 'piatto';
+    const h4 = document.createElement('h4'); h4.textContent = (i + 1) + '. ' + p.nome + (p.minuti ? ' · ' + p.minuti + ' min' : '');
+    const perche = document.createElement('p'); perche.className = 'vuoto'; perche.style.margin = 0; perche.textContent = p.perche;
+    const ing = document.createElement('p'); ing.style.margin = 0; ing.textContent = 'Ingredienti: ' + p.ingredienti.map(x => x.nome + (x.quantita ? ' ' + x.quantita + ' ' + x.unita : '')).join(', ') + (p.mancano.length ? ' · Manca: ' + p.mancano.join(', ') : '');
+    const det = document.createElement('details'); const sm = document.createElement('summary'); sm.textContent = 'Ricetta'; const ol = document.createElement('ol'); p.ricetta.forEach(s => { const li = document.createElement('li'); li.textContent = s; ol.append(li); }); det.append(sm, ol);
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'pieno'; ok.textContent = "✓ L'ho preparato";
+    ok.onclick = async () => { ok.disabled = true; try { const r = await api('cucina/conferma', { indice: i }); $('cuInfo').textContent = r.testo; await caricaCucina(true); setTimeout(() => caricaCucina(true), 6000); } catch(e) { $('cuInfo').textContent = e.message; ok.disabled = false; } };
+    d.append(h4, perche, ing, det, ok); pr.append(d); });
+  // lista della spesa
+  const li = $('cuLista'); li.replaceChildren(); const voci = CU.spesa || [];
+  if (!voci.length) li.innerHTML = '<p class="vuoto">' + (c.dieta ? 'Ha tutto quello che serve.' : 'Si compila da sola quando carica la dieta.') + '</p>';
+  voci.forEach(v => { const r = document.createElement('label'); r.className = 'voce-spesa' + (v.fatto ? ' fatta' : '');
+    const x = document.createElement('input'); x.type = 'checkbox'; x.checked = v.fatto; x.style.cssText = 'width:22px;height:22px;accent-color:var(--c1)';
+    x.onchange = async () => { try { CU.spesa = (await api('liste', { spunta: { lista: 'spesa', id: v.id } })).liste.spesa || []; disegnaCucina(); } catch(_) {} };
+    const s = document.createElement('span'); s.textContent = v.testo; const t = document.createElement('span');
+    if (v.auto) { t.className = 'tag-auto'; t.textContent = 'AUTO'; t.title = 'Calcolata dalla dieta'; }
+    r.append(x, s, t); li.append(r); });
+  // ultimi pasti
+  const pa = (c.pasti || []).slice(-5).reverse(); $('cuPasti').textContent = pa.length ? pa.map(p => p.data.slice(8, 10) + '/' + p.data.slice(5, 7) + ' ' + p.pasto + ': ' + p.piatto).join(' · ') : 'Ancora nessun pasto confermato.';
+}
+async function caricaCucina(senzaAnimazione){
+  try { CU = await api('cucina'); disegnaCucina();
+    const fr = $('frigo'); if (!senzaAnimazione){ fr.classList.remove('aperto'); void fr.offsetWidth; setTimeout(() => fr.classList.add('aperto'), 350); } else fr.querySelectorAll('.cibo').forEach(b => { b.style.animation = 'none'; b.style.opacity = 1; b.style.transform = 'none'; });
+  } catch(e) { $('cuInfo').textContent = e.message; }
+}
+function apriEditorCibo(x){ CU_SEL = x; $('cuEditor').hidden = false; $('cuEdNome').textContent = (EMOJI_CIBO[x.categoria] || '') + ' ' + x.nome + (x.scadenza ? ' · scade ' + x.scadenza : '');
+  $('cuEdQ').value = x.quantita ?? ''; $('cuEdU').textContent = x.unita; $('cuEdZona').value = x.zona; $('cuEditor').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+$('cuEdChiudi').onclick = () => { $('cuEditor').hidden = true; CU_SEL = null; };
+$('cuEdSalva').onclick = async () => { if (!CU_SEL) return; try { CU.cucina = (await api('cucina/modifica', { id: CU_SEL.id, quantita: $('cuEdQ').value === '' ? undefined : Number($('cuEdQ').value), zona: $('cuEdZona').value })).cucina; $('cuEditor').hidden = true; await caricaCucina(true); } catch(e) { $('cuInfo').textContent = e.message; } };
+$('cuEdTogli').onclick = async () => { if (!CU_SEL) return; try { await api('cucina/modifica', { id: CU_SEL.id, elimina: true }); $('cuEditor').hidden = true; await caricaCucina(true); } catch(e) { $('cuInfo').textContent = e.message; } };
+document.querySelectorAll('[data-apri-frigo]').forEach(a => a.onclick = () => $('frigo').classList.add('aperto'));
+async function fileCucina(input, percorso, attesa, fatto){
+  const f = input.files[0]; if (!f) return; if (f.size > 10e6){ $('cuInfo').textContent = 'Il file è troppo grande: massimo 10 MB.'; input.value = ''; return; }
+  $('cuInfo').textContent = attesa;
+  try { const b64 = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(f); });
+    const r = await api(percorso, { tipo: f.type || 'image/jpeg', dati: b64 }); $('cuInfo').textContent = fatto(r); await caricaCucina(); }
+  catch(e) { $('cuInfo').textContent = e.message; } input.value = '';
+}
+$('cuScontrino').onchange = () => fileCucina($('cuScontrino'), 'cucina/scontrino', 'Leggo lo scontrino…', r => `🧾 Registrata la spesa${r.spesa ? ' di ' + r.spesa.importo.toFixed(2).replace('.', ',') + ' €' : ''}: ${r.messiInFrigo} prodotti messi in frigo${r.spuntati ? ', ' + r.spuntati + ' spuntati dalla lista' : ''}. Lista della spesa aggiornata.`);
+$('cuDieta').onchange = () => fileCucina($('cuDieta'), 'cucina/dieta', 'Leggo la dieta… (anche un minuto per un PDF lungo)', r => `🥗 Dieta caricata: «${r.dieta.nome}». ` + (r.avviso ? r.avviso : 'Lista della spesa compilata per i prossimi 7 giorni.'));
+$('cuProponi').onclick = async () => { const b = $('cuProponi'); b.disabled = true; $('cuInfo').textContent = 'La chef sta pensando…';
+  try { await api('cucina/proposte', {}); $('cuInfo').textContent = ''; await caricaCucina(true); $('cuProposte').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch(e) { $('cuInfo').textContent = e.message; } b.disabled = false; };
+$('cuSpesa').onclick = async () => { const b = $('cuSpesa'); b.disabled = true; $('cuInfo').textContent = 'Ricalcolo la lista dalla dieta e dal frigo…';
+  try { await api('cucina/spesa', {}); $('cuInfo').textContent = 'Lista aggiornata.'; await caricaCucina(true); } catch(e) { $('cuInfo').textContent = e.message; } b.disabled = false; };
+$('cuAggiungi').onsubmit = async ev => { ev.preventDefault(); const nome = $('cuAgNome').value.trim(); if (!nome) return;
+  try { await api('cucina/aggiungi', { prodotto: { nome, quantita: $('cuAgQ').value || null, unita: $('cuAgU').value, zona: $('cuAgZona').value } }); $('cuAgNome').value = ''; $('cuAgQ').value = ''; await caricaCucina(true); } catch(e) { $('cuInfo').textContent = e.message; } };
+$('cuListaF').onsubmit = async ev => { ev.preventDefault(); const t = $('cuListaT').value.trim(); if (!t) return;
+  try { CU.spesa = (await api('liste', { op: { azione: 'aggiungi', lista: 'spesa', voci: [t] } })).liste.spesa || []; $('cuListaT').value = ''; disegnaCucina(); } catch(e) { $('cuInfo').textContent = e.message; } };
+$('apriCucina').onclick = () => { apri('cucina'); $('cuInfo').textContent = ''; caricaCucina(); };
 $('fiPrima').onclick = () => { FI_MESE = meseVicino(FI_MESE, -1); caricaFinanze(); };
 $('fiDopo').onclick = () => { FI_MESE = meseVicino(FI_MESE, 1); caricaFinanze(); };
 $('fiNuovo').onsubmit = async e => { e.preventDefault(); const t = $('fiTesto').value.trim(); if (!t) return; $('fiInfo').textContent = 'Registro…';

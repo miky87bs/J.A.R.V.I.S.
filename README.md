@@ -116,6 +116,18 @@ In fondo alla pagina Collegamenti ci sono due pannelli:
   rapidi al posto della password. Apre solo sveglia, lettura report, protocolli e Salute: se finisce in uno screenshot,
   la plancia resta chiusa. Per cambiarla basta modificare il segreto e i comandi rapidi.
 
+## Cucina e Team Casa
+
+Il tasto **Cucina** apre la stanza con il **frigo virtuale** (freezer, frigo con ripiani e cassetto, dispensa): le ante si aprono e si vede cosa è rimasto.
+- **Dieta**: «Carica dieta» (foto o PDF della nutrizionista) oppure su Telegram con la didascalia «dieta». Jarvis la trascrive giorno per giorno.
+- **Spesa**: la foto dello scontrino (in Cucina, in Finanze o su Telegram) registra la spesa e mette i prodotti nel frigo, con scadenze stimate.
+- **Lista della spesa**: si compila da sola (dieta dei prossimi 7 giorni meno quello che c'è) dentro la lista «spesa» di sempre; le voci calcolate
+  hanno l'etichetta AUTO, quelle aggiunte a mano restano. Si ricalcola dopo ogni scontrino, pasto o dieta nuova.
+- **Cosa cucino?**: la chef propone fino a 3 piatti con quello che c'è e che rispetta la dieta. «L'ho preparato» (o a voce «ho preparato il primo»,
+  «ho cucinato la pasta al pomodoro») toglie gli ingredienti dal frigo.
+- A voce o su Telegram: «cosa c'è in frigo?», «cosa cucino per cena?», «aggiorna la lista della spesa», `/frigo`, `/cucino`.
+- Il **Team Casa** (Martina, Gino agente spesa, Chiara chef) arriva come proposta nell'Azienda: vede dieta, frigo e lista e si coordina con Nina, la nutrizionista del Life team.
+
 ## Rassegna IA settimanale (Team IA)
 
 Ogni lunedì alle 8:30 (giorno e ora in Agenda → «Rassegna IA settimanale») il Team IA cerca sul web le novità su AI Act,
