@@ -55,6 +55,7 @@ export function creaPDF(p, az, titolare) {
   y = PH - 132;
   scrivi(p.relazione?.titolo || p.titolo, 18, "F2", [10, 20, 35], 10);
   titolo("Richiesta del titolare"); scrivi(p.richiesta);
+  if (p.relazione?.risposta) { titolo("Risposta alla sua domanda"); scrivi(p.relazione.risposta, 12, "F1", [10, 20, 35], 8); }
   titolo("Squadra"); scrivi(p.partecipanti.map(id => { const a = agente(id); return a ? `${a.nome} (${a.ruolo})` : id; }).join(", "));
   if (p.relazione?.sintesi) { titolo("Sintesi di Jarvis"); scrivi(p.relazione.sintesi); }
   for (const k of p.compiti) {

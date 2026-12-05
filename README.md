@@ -195,7 +195,9 @@ La torre, dall'alto in basso:
    dell'Azienda, così nessuno ti fa due volte la stessa domanda.
 5. I capi rivedono il lavoro del loro team, Jarvis scrive la relazione finale e la squadra chiude la riunione.
 6. Viene creato il **PDF** della relazione e l'incarico finisce nell'**Archivio** (tasto in alto o piano terra),
-   con la richiesta originale e il PDF da scaricare.
+   con la richiesta originale e il PDF da scaricare. Il PDF si apre con la **risposta diretta alla sua domanda**
+   (cosa fare, cosa scegliere, quanto costa, quando); seguono sintesi, lavoro di ogni agente, revisioni e verbale.
+   La stessa risposta arriva su Telegram insieme al PDF.
 
 **Lavora anche a pagina chiusa.** Gli incarichi li porta avanti il *Regista*, un piccolo servizio gratuito di
 Cloudflare (Durable Object) che si sveglia da solo. Puoi dare l'incarico e chiudere tutto: la squadra si ferma solo

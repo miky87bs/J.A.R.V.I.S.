@@ -409,7 +409,7 @@ async function cercaAppunti(env, domanda) {
 const nomeDi = (az, id) => id === "jarvis" ? "Jarvis" : (az.agenti.find(a => a.id === id)?.nome || id);
 const agenteDi = (az, id) => az.agenti.find(a => a.id === id);
 const riassunto = p => ({ id: p.id, titolo: p.titolo, richiesta: p.richiesta.slice(0, 300), stato: p.stato, creato: p.creato, aggiornato: p.aggiornato,
-  sintesi: (p.relazione?.sintesi || "").slice(0, 700), data: p.relazione?.data || p.creato,
+  sintesi: (p.relazione?.risposta || p.relazione?.sintesi || "").slice(0, 700), data: p.relazione?.data || p.creato,
   domande: p.domande.filter(d => d.stato === "aperta").length });
 
 function verbale(p, chi, testo, tipo = "riunione") {
@@ -684,16 +684,18 @@ async function relazione(env, p, az, scena) {
   const sistema = personalita(env, null).replace(REGOLE_VOCE, "") + "\n\nOra scrivi come CEO la relazione per il titolare. Non aggiungere fatti nuovi: usa solo il lavoro della squadra. Rispondi solo con JSON.";
   const qa = p.domande.filter(q => q.stato === "risposta").map(q => `- ${q.testo} → ${q.risposta}`).join("\n") || "Nessuna.";
   const richiesta = `INCARICO:\n${p.richiesta}\n\nLAVORO DELLA SQUADRA:\n${lavoroColleghi(p, az, null)}\n\nRISPOSTE DEL TITOLARE:\n${qa}\n\n` +
-    "La relazione è la consegna DEFINITIVA dell'incarico: la sintesi dà il risultato e le decisioni prese (con i numeri chiave), le azioni sono cose concrete che il titolare " +
+    "La relazione è la consegna DEFINITIVA dell'incarico. La risposta è la prima cosa che il titolare legge: risponde direttamente e per intero alla sua richiesta " +
+    "(cosa fare, cosa scegliere, quanto costa, quando), con i numeri e i nomi concreti presi dal lavoro della squadra, senza riassumere chi ha fatto cosa. La sintesi dà il risultato e le decisioni prese (con i numeri chiave), le azioni sono cose concrete che il titolare " +
     "può fare subito (prenotare, comprare, inviare, iniziare), con date se servono. Vietato chiedere informazioni, rimandare a verifiche generiche o lasciare punti aperti: " +
     "se la squadra ha usato ipotesi, dichiarale in una frase nella sintesi. " +
-    'JSON: {"titolo":"titolo della relazione","sintesi":"sintesi per il titolare in 4-6 frasi","prossimi_passi":["azione concreta"],"chiusura":"una frase con cui chiudi la riunione"}';
+    'JSON: {"titolo":"titolo della relazione","risposta":"risposta diretta e completa alla richiesta del titolare, anche con elenchi su righe separate","sintesi":"sintesi per il titolare in 4-6 frasi","prossimi_passi":["azione concreta"],"chiusura":"una frase con cui chiudi la riunione"}';
   let r = await pensaJson(env, sistema, richiesta);
   if (!r) return { riprova: true };
-  const aperto = puntiAperti([r.dati.sintesi, ...(Array.isArray(r.dati.prossimi_passi) ? r.dati.prossimi_passi : [])].join("\n"));
+  const aperto = puntiAperti([r.dati.risposta, r.dati.sintesi, ...(Array.isArray(r.dati.prossimi_passi) ? r.dati.prossimi_passi : [])].join("\n"));
   if (aperto) { const r2 = await pensaJson(env, sistema, richiesta + `\n\nLa tua bozza conteneva punti aperti (${aperto}): riscrivila definitiva.\nBOZZA: ${JSON.stringify(r.dati)}`); if (r2?.dati?.sintesi) r = r2; }
   p.relazione = {
     titolo: pulisci(r.dati.titolo || p.titolo, 120),
+    risposta: pulisci(r.dati.risposta || "", 6000),
     sintesi: pulisci(r.dati.sintesi || "", 3000),
     prossimiPassi: (Array.isArray(r.dati.prossimi_passi) ? r.dati.prossimi_passi : []).slice(0, 10).map(x => pulisci(x, 300)),
     data: oraItalia().breve,
@@ -878,7 +880,7 @@ async function notifica(env, db, p) {
     p.propostaAvvisata = p.proposta; cambiato = true;
   }
   if (p.stato === "completato" && !p.fineAvvisata) {
-    await tg(env, "sendMessage", { chat_id: conf.chatId, text: `📄 La relazione «${p.relazione?.titolo || p.titolo}» è pronta.\n\n${p.relazione?.sintesi || ""}`.slice(0, 4000) });
+    await tg(env, "sendMessage", { chat_id: conf.chatId, text: `📄 La relazione «${p.relazione?.titolo || p.titolo}» è pronta.\n\n${p.relazione?.risposta || p.relazione?.sintesi || ""}`.slice(0, 4000) });
     const pdf = await db.get("pdf:" + p.id);
     if (pdf) {
       const bin = atob(pdf), byte = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) byte[i] = bin.charCodeAt(i);
