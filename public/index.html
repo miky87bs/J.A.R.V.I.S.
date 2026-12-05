@@ -230,7 +230,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCollegamenti">Collegamenti</button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCollegamenti">Collegamenti<span class="badge" id="badgeColl" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <div id="striscia" aria-label="Riepilogo"></div>
   <aside id="sx">
@@ -402,6 +402,10 @@ textarea.campo{min-height:90px;resize:vertical}
   <div class="scheda" style="max-width:880px">
     <div class="testa"><div><h2 id="coT">COLLEGAMENTI</h2><p>Tutto gratuito. Le chiavi vanno solo su Cloudflare: Worker j-a-r-v-i-s → Settings → Variables and Secrets → Add → Secret.</p></div><button type="button" data-chiudi>Chiudi</button></div>
     <div style="display:grid;gap:14px">
+      <section class="panel"><h2>Da completare</h2><p class="vuoto">Le cose lasciate a metà. Quelle segnate «facoltativo» migliorano Jarvis ma non sono necessarie.</p><div id="dcLista" style="display:grid;gap:6px;margin-top:8px"></div></section>
+      <section class="panel"><h2>Registro di sistema</h2><p class="vuoto">Gli ultimi problemi incontrati da Jarvis (quote finite, servizi che non rispondono, tentativi di accesso). Se qualcosa non va, lo copi e lo mandi a chi la aiuta.</p>
+        <div id="rgLista" style="display:grid;gap:4px;margin-top:8px;max-height:260px;overflow:auto;font:500 14px ui-monospace,Menlo,monospace"></div>
+        <div class="fila" style="margin-top:8px"><button type="button" id="rgCopia">Copia il registro</button><button type="button" class="rosso" id="rgSvuota">Svuota</button></div><p class="avviso" id="rgInfo" aria-live="polite"></p></section>
       <section class="panel"><h2>Telegram <span class="stato-col" id="stTelegram"></span></h2>
         <p>Parli con Jarvis dal telefono, anche con i vocali. Ricevi gli avvisi quando un agente ha una domanda (rispondi direttamente al messaggio), quando Jarvis propone un'assunzione (tasti Approva/Rifiuta) e quando una relazione è pronta (con il PDF).</p>
         <ol class="passi"><li>In Telegram apra <b>@BotFather</b>, scriva <b>/newbot</b> e scelga un nome: le dà un <b>token</b>.</li>
@@ -555,7 +559,7 @@ async function avvio(){
     const box = $('servizi'); box.replaceChildren();
     s.servizi.forEach(x => { const r = document.createElement('div'); r.className = 'row';
       r.innerHTML = '<i class="dot'+(x.ok?'':' off')+'"></i><span></span><span class="s">'+(x.ok?'attivo':'spento')+'</span>'; r.children[1].textContent = x.nome; box.append(r); });
-    sequenzaAvvio(s.servizi);
+    sequenzaAvvio(s.servizi); api('dacompletare').then(d => aggiornaBadgeColl(d.voci)).catch(() => {});
     AZ = await api('azienda'); costruisciPalazzo(); caricaStoria('jarvis'); inviaPosizione(); controllaAvvisi(); aggiornaPlancia(); setInterval(aggiornaPlancia, 5 * 60000);
     await riprendi();
   } catch(e){ if (e.message !== 'accesso') messaggio('jarvis', 'SISTEMA', e.message); }
@@ -1468,9 +1472,26 @@ async function apriCollegamenti(){
   $('tgScollega').hidden = !c.telegramCollegato; $('tgAttiva').textContent = c.telegramCollegato ? 'Ricollega' : 'Collega Telegram';
   etichetta($('stRicerca'), c.ricerca, c.tavily ? 'ATTIVA · GOOGLE + TAVILY' : 'ATTIVA · GOOGLE', 'MANCA UNA CHIAVE');
   etichetta($('stGoogle'), c.google, 'CONFIGURATO', 'DA CONFIGURARE');
-  caricaScorciatoie();
+  caricaScorciatoie(); caricaDaCompletare(); caricaRegistro();
 }
-$('tgAttiva').onclick = async () => { $('tgInfo').textContent = 'Collego…';
+async function caricaDaCompletare(){ let d; try { d = await api('dacompletare'); } catch(_) { return; }
+  const box = $('dcLista'); box.replaceChildren();
+  d.voci.forEach(v => { const r = document.createElement('div'); r.style.cssText = 'display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 8px;padding:4px 0;border-bottom:1px solid rgba(46,168,255,.12)';
+    const s = document.createElement('span'); s.textContent = v.fatto ? '✓' : '○'; s.style.color = v.fatto ? '#35f2a0' : v.facoltativo ? 'var(--c2)' : 'var(--warn)';
+    const t = document.createElement('b'); t.style.fontWeight = '600'; t.textContent = v.titolo + (v.facoltativo && !v.fatto ? ' · facoltativo' : '');
+    r.append(s, t); if (!v.fatto && v.consiglio){ const c = document.createElement('span'); c.className = 'vuoto'; c.style.gridColumn = '2'; c.textContent = v.consiglio; r.append(c); } box.append(r); });
+  aggiornaBadgeColl(d.voci); }
+function aggiornaBadgeColl(voci){ const n = voci.filter(v => !v.fatto && !v.facoltativo).length, b = $('badgeColl'); b.hidden = !n; b.textContent = n; }
+async function caricaRegistro(){ let d; try { d = await api('registro'); } catch(_) { return; }
+  const box = $('rgLista'); box.replaceChildren();
+  if (!d.voci.length){ box.innerHTML = '<p class="vuoto">Nessun problema registrato.</p>'; return; }
+  d.voci.slice(0, 40).forEach(v => { const r = document.createElement('div'); r.textContent = new Date(v.t).toLocaleString('it-IT', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + ' · ' + v.fonte + ': ' + v.testo + (v.volte > 1 ? ' (×' + v.volte + ')' : ''); box.append(r); });
+  REGISTRO = d.voci; }
+let REGISTRO = [];
+$('rgCopia').onclick = async () => { const t = REGISTRO.map(v => new Date(v.t).toLocaleString('it-IT') + ' · ' + v.fonte + ': ' + v.testo + (v.volte > 1 ? ' (×' + v.volte + ')' : '')).join('\n') || 'Registro vuoto';
+  try { await navigator.clipboard.writeText(t); $('rgInfo').textContent = 'Copiato.'; } catch(_) { $('rgInfo').textContent = 'Non riesco a copiare: tenga premuto sul testo per selezionarlo.'; } };
+$('rgSvuota').onclick = () => conferma($('rgSvuota'), async () => { await api('registro/svuota', {}); caricaRegistro(); });
+$('tgAttiva').onclick = async () => { if ($('tgAttiva').textContent === 'Ricollega' && !confirm('Ricollegare Telegram? Il collegamento attuale si interrompe finché non apre il nuovo link.')) return; $('tgInfo').textContent = 'Collego…';
   try { const d = await api('telegram/attiva', {}); const p = $('tgInfo'); p.replaceChildren();
     p.append('Ultimo passo: apra il suo bot @' + d.bot + ' e premi Avvia, oppure gli scriva /start ' + d.codice + '. ');
     const a = document.createElement('a'); a.href = d.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Apri Telegram'; a.style.color = 'var(--c1)'; p.append(a); }

@@ -100,6 +100,18 @@ In chat: «leggimi il report». Serve lo script Google versione 3 (azione `alleg
 Le istruzioni passo passo sono nella pagina Collegamenti. SmartThings richiede ora un piano sviluppatore a pagamento e Meross
 non ha un accesso ufficiale aperto: per questo la casa passa dai Comandi Rapidi di Apple.
 
+In fondo alla pagina Collegamenti ci sono due pannelli:
+- **Da completare**: le cose lasciate a metà (Telegram, script Google v3, posizione, chiave dei comandi, sveglia
+  provata…). Il numero sul tasto *Collegamenti* conta quelle necessarie; le «facoltative» migliorano Jarvis ma non servono.
+- **Registro di sistema**: gli ultimi problemi (Telegram che non risponde, Google che dà errore, cervelli esauriti,
+  tentativi di accesso sbagliati). «Copia» li mette negli appunti, pronti da incollare a chi ti aiuta.
+
+### Sicurezza
+- Dopo **8 password sbagliate in 15 minuti** dalla stessa connessione, Jarvis la blocca per un'ora e ti avvisa su Telegram.
+- **Chiave separata per i Comandi Rapidi**: aggiungi il segreto `CHIAVE_COMANDI` (una parola lunga) e usala nei comandi
+  rapidi al posto della password. Apre solo sveglia, lettura report, protocolli e Salute: se finisce in uno screenshot,
+  la plancia resta chiusa. Per cambiarla basta modificare il segreto e i comandi rapidi.
+
 ## L'Azienda
 
 La torre, dall'alto in basso:
@@ -171,6 +183,10 @@ Aggiungile come **Secret** nello stesso punto:
 | `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) |
 | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | `GITHUB_MODELS_TOKEN` | GitHub → Settings → Developer settings → Fine-grained tokens, con il solo permesso **Models: Read** |
+| `MISTRAL_API_KEY` | [console.mistral.ai](https://console.mistral.ai) → piano gratuito *Experiment* (serve solo il numero di telefono, niente carta) → API Keys |
+| `OPENAI_API_KEY` | solo con **ChatGPT Pro**, che include crediti API mensili: [platform.openai.com](https://platform.openai.com) → collega l'organizzazione al piano Pro → API keys. Lascia **spento** l'*Auto recharge*: finiti i crediti si ferma, non addebita nulla. Dà anche la voce di riserva quando finisce quella di Google |
+
+Ordine dei cervelli: Groq → Gemini → OpenAI → Mistral → GitHub Models → Cloudflare. Se uno è esaurito passa al successivo.
 
 ### 5. Come ti chiama Jarvis
 Su GitHub apri `wrangler.jsonc`, premi la matita ✏️, scrivi il tuo nome in `"NOME": ""` (e se vuoi cambia `"TITOLO"`),

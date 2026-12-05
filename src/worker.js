@@ -70,6 +70,29 @@ function somiglianza(a, b) {          // quante parole importanti hanno in comun
 }
 
 // ------------------------------------------------------------------------------------------ memoria ---
+// Connessioni bloccate dopo troppi tentativi sbagliati (le scrive il Regista; qui le leggo con una piccola cache)
+globalThis.__registra = (env, fonte, testo) => registra(env, fonte, testo);      // usato anche da collegamenti.js e proattivo.js
+let cacheBloccati = { t: 0, v: {} };
+async function bloccati(env) {
+  if (Date.now() - cacheBloccati.t < 30000) return cacheBloccati.v;
+  cacheBloccati = { t: Date.now(), v: await leggi(env, "bloccati", {}) };
+  return cacheBloccati.v;
+}
+
+// Registro di sistema: gli ultimi problemi, da mostrare al titolare (e da copiare a chi lo aiuta). Doppioni accorpati.
+const giaRegistrati = new Map();
+async function registra(env, fonte, testo) {
+  const chiave = fonte + "|" + String(testo).slice(0, 120);
+  if (Date.now() - (giaRegistrati.get(chiave) || 0) < 10 * 60000) return;      // stesso problema da poco: non riscrivo
+  giaRegistrati.set(chiave, Date.now()); if (giaRegistrati.size > 200) giaRegistrati.clear();
+  try {
+    const r = await leggi(env, "registro", []), ultimo = r[r.length - 1];
+    if (ultimo && ultimo.fonte === fonte && ultimo.testo === String(testo).slice(0, 300)) { ultimo.volte = (ultimo.volte || 1) + 1; ultimo.t = Date.now(); }
+    else r.push({ t: Date.now(), fonte, testo: String(testo).slice(0, 300) });
+    await scrivi(env, "registro", r.slice(-80));
+  } catch (e) { console.log("registro", e.message); }
+}
+
 async function leggi(env, chiave, base) {
   if (!env.MEMORIA) return base;
   try { return (await env.MEMORIA.get(chiave, "json")) ?? base; } catch { return base; }
@@ -220,9 +243,34 @@ async function conCloudflare(env, sistema, messaggi, formatoJson) {
   return null;
 }
 
+// Motori con interfaccia compatibile OpenAI: OpenAI (crediti API inclusi nei piani ChatGPT Pro) e Mistral (piano gratuito Experiment)
+const MOTORI_EXTRA = {
+  OpenAI: { url: "https://api.openai.com/v1/chat/completions", chiave: "OPENAI_API_KEY", modello: "MODELLO_OPENAI", modelli: ["gpt-5.4-mini", "gpt-5.4-nano"], token: "max_completion_tokens" },
+  Mistral: { url: "https://api.mistral.ai/v1/chat/completions", chiave: "MISTRAL_API_KEY", modello: "MODELLO_MISTRAL", modelli: ["mistral-small-latest", "mistral-medium-latest"], token: "max_tokens" },
+};
+async function conCompatibile(env, nome, sistema, messaggi, formatoJson) {
+  const m = MOTORI_EXTRA[nome]; if (!env[m.chiave]) return null;
+  for (const modello of env[m.modello] ? [env[m.modello], ...m.modelli] : m.modelli) {
+    try {
+      const corpo = { model: modello, [m.token]: formatoJson ? 4000 : 1500, messages: [{ role: "system", content: sistema }, ...messaggi] };
+      if (formatoJson) corpo.response_format = { type: "json_object" };
+      const r = await fetch(m.url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env[m.chiave] }, body: JSON.stringify(corpo) });
+      if (!r.ok) { const t = await r.text().catch(() => ""); console.log(nome, modello, r.status, t.slice(0, 200));
+        if (r.status === 401 || r.status === 403 || /credit_balance_exhausted|insufficient_quota/.test(t)) { await registra(env, nome, r.status === 401 ? "chiave non valida" : /credit/.test(t) ? "crediti del mese finiti" : "accesso negato (" + r.status + ")"); break; }
+        continue; }
+      const d = await r.json(), testo = (d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      if (testo) return { testo, motore: nome + " · " + modello };
+    } catch (e) { console.log(nome, "errore", e.message); }
+  }
+  return null;
+}
+
 async function pensa(env, sistema, messaggi, formatoJson = false) {
-  return (await conGroq(env, sistema, messaggi, formatoJson)) || (await conGemini(env, sistema, messaggi, formatoJson))
+  const r = (await conGroq(env, sistema, messaggi, formatoJson)) || (await conGemini(env, sistema, messaggi, formatoJson))
+    || (await conCompatibile(env, "OpenAI", sistema, messaggi, formatoJson)) || (await conCompatibile(env, "Mistral", sistema, messaggi, formatoJson))
     || (await conGithub(env, sistema, messaggi, formatoJson)) || (await conCloudflare(env, sistema, messaggi, formatoJson));
+  if (!r) await registra(env, "cervello", "nessun motore ha risposto (quote finite o servizi non raggiungibili)");
+  return r;
 }
 
 function estraiJson(testo) {
@@ -818,7 +866,7 @@ export class Regista {
     if (lavori.diario) await this.avvisa(`📓 Com'è andata oggi, ${env.TITOLO || "signore"}? Mi racconti in due righe, anche con un vocale: lo annoto nel suo diario. (Se non è serata, scriva «salta».)`, "diario");
     if (lavori.report) await this.avvisa(lavori.report, "finanze");
     for (const p of lavori.promemoria) await this.avvisa(`⏰ Promemoria: ${p.testo}`, "promemoria");
-    for (const t of await controllaProattivo(env, db, k).catch(e => { console.log("proattivo", e.message); return []; })) await this.avvisa(t, "proattivo");
+    for (const t of await controllaProattivo(env, db, k).catch(e => { console.log("proattivo", e.message); registra(env, "avvisi automatici", e.message); return []; })) await this.avvisa(t, "proattivo");
     for (const tipo of lavori.briefing) {
       const testo = await briefing(env, db, tipo, k).catch(e => (console.log("briefing", e.message), null));
       if (testo) { await this.avvisa(`${EMOJI[tipo]} ${testo}`, "briefing"); await db.put("ultimoBriefing", { testo, tipo, data: oraItalia().breve }); }
@@ -915,6 +963,25 @@ export class Regista {
       const f = { ...FINANZE_VUOTE(), ...((await db.get("finanze")) || {}) }, mese = /^\d{4}-\d{2}$/.test(url.searchParams.get("mese") || "") ? url.searchParams.get("mese") : adesso().data.slice(0, 7);
       const mesi = [...new Set(f.movimenti.map(x => x.data.slice(0, 7)))].sort().reverse();
       return json({ ...riepilogo(f, mese), budget: f.budget, categorie: { uscita: CATEGORIE_USCITA, entrata: CATEGORIE_ENTRATA }, mesi });
+    }
+    if (via === "/dacompletare") {
+      const a = (await db.get("agenda")) || {}, s = (await db.get("salute")) || { giorni: {} };
+      return json({ telegram: !!((await db.get("telegram")) || {}).chatId, posizione: !!a.posizione, salute: Object.keys(s.giorni).length > 0,
+        casa: (((await db.get("scorciatoie")) || {}).comandi || []).length > 0, proposte: ((await db.get("proposte")) || []).filter(p => p.stato === "attesa").length });
+    }
+    if (via === "/sicurezza/errore") {                    // tentativi di accesso sbagliati: dopo 8 in 15 minuti blocco la connessione per un'ora
+      const s = (await db.get("sicurezza")) || {}, ip = String(corpo.ip || "?").slice(0, 60), ora = Date.now();
+      const x = s[ip] && ora - s[ip].primo < 15 * 60000 ? s[ip] : { primo: ora, n: 0 }; x.n++; s[ip] = x;
+      for (const k of Object.keys(s)) if (ora - s[k].primo > 24 * 3600e3) delete s[k];
+      await db.put("sicurezza", s);
+      if (x.n === 8) {
+        const b = await leggi(this.env, "bloccati", {}); for (const k of Object.keys(b)) if (b[k] < ora) delete b[k];
+        b[ip] = ora + 3600e3; await scrivi(this.env, "bloccati", b);
+        await registra(this.env, "sicurezza", `8 password sbagliate da ${ip}: connessione bloccata per un'ora`);
+        await this.avvisa(`⚠️ Sicurezza: 8 tentativi di accesso con password sbagliata in pochi minuti (connessione ${ip}). L'ho bloccata per un'ora. Se non era lei, cambi la password.`, "sicurezza");
+        return json({ ok: true, bloccatoFino: b[ip] });
+      }
+      return json({ ok: true });
     }
     if (via === "/plancia") {                                  // dati veloci per i pannelli della plancia
       const a = (await db.get("agenda")) || {}, f = await db.get("finanze"), s = (await db.get("salute")) || { giorni: {} }, oggi = adesso().data;
@@ -1683,7 +1750,8 @@ async function voce(env, testo, ctx, scelta, massimo = 700, scopo = "chat") {
   const chiave = new Request("https://voce.jarvis/" + impronta), cache = typeof caches !== "undefined" ? caches.default : null;
   if (cache) { const c = await cache.match(chiave); if (c) return c; }        // frasi già dette: audio pronto, nessuna chiamata
   const quota = await quotaVoce(env), modelli = (env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI).filter(m => !quota.esauriti[m]);
-  if (!modelli.length) return json({ errore: "Voce non disponibile: la quota gratuita di Google per la voce di oggi è finita su tutti i modelli, torna alle 9 del mattino (ora italiana)." }, 429);
+  if (!modelli.length) { const o = await voceOpenAI(env, testo, chiave, cache, ctx); if (o) return o;
+    return json({ errore: "Voce non disponibile: la quota gratuita di Google per la voce di oggi è finita su tutti i modelli, torna alle 9 del mattino (ora italiana)." }, 429); }
   const corpo = JSON.stringify({ contents: [{ parts: [{ text: REGIA_VOCE + testo }] }],
     generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: nome } } } } });
   const esiti = [];
@@ -1705,9 +1773,44 @@ async function voce(env, testo, ctx, scelta, massimo = 700, scopo = "chat") {
       return risposta;
     } catch (e) { console.log("Voce errore", modello, e.message); }
   }
+  const o = await voceOpenAI(env, testo, chiave, cache, ctx); if (o) return o;        // riserva: voce OpenAI (crediti dell'abbonamento Pro)
   const limite429 = esiti.some(x => x === 429 || x === "429g");
+  if (esiti.length && esiti.every(x => x === "429g" || x === 429)) await registra(env, "voce", "quota della voce Google finita: uso la voce di riserva");
   if (Object.keys(quota.esauriti).length) { quota.esaurita = modelli.every(m => quota.esauriti[m]); await scrivi(env, "voceQuota", quota).catch(() => {}); }
   return json({ errore: limite429 ? (esiti.length && esiti.every(x => x === "429g") ? "Voce non disponibile: la quota gratuita di Google per la voce di oggi è finita, torna alle 9 del mattino (ora italiana)." : "Voce non disponibile: troppe richieste in questo minuto, riprovi tra un minuto.") : "Voce non disponibile in questo momento (" + (esiti.join(", ") || "nessuna risposta") + ")." }, limite429 ? 429 : 503);
+}
+
+// «Da completare»: le cose lasciate a metà, con cosa fare (le facoltative non contano nel numero rosso)
+async function daCompletare(env) {
+  const col = statoCollegamenti(env), [d, prova, sveglia] = await Promise.all([alRegista(env, "/dacompletare").then(r => r.json()).catch(() => ({})),
+    col.google ? google(env, "prova").catch(() => ({})) : {}, leggi(env, "ultimaSveglia", null)]);
+  const v = (id, titolo, fatto, consiglio, facoltativo = false) => ({ id, titolo, fatto: !!fatto, consiglio, facoltativo });
+  return [
+    v("telegram", "Telegram abbinato", d.telegram, "Collegamenti → Telegram → «Collega Telegram» e apra il link."),
+    v("google", "Script Google aggiornato (versione 3)", col.google && (prova.versione || 0) >= 3, col.google ? "Collegamenti → Gmail: ricopi lo script, tenga la PAROLA_SEGRETA e faccia «Nuova versione» del deployment." : "Collegamenti → Gmail e Calendar: segua i passi."),
+    v("posizione", "Posizione per meteo, tragitti e pioggia", d.posizione, "Quando la pagina chiede la posizione, tocchi «Consenti»."),
+    v("comandi", "Chiave separata per i Comandi Rapidi", env.CHIAVE_COMANDI, "Su Cloudflare aggiunga il segreto CHIAVE_COMANDI (una parola lunga a piacere) e la usi nei comandi rapidi al posto della password."),
+    v("sveglia", "Protocollo sveglia provato", sveglia?.t && Date.now() - sveglia.t < 30 * 864e5, "Lanci a mano il comando «Protocollo Sveglia» e risponda «Consenti sempre»."),
+    v("proposte", d.proposte ? "Proposte dell'Azienda da decidere" : "Nessuna proposta dell'Azienda in attesa", !d.proposte, d.proposte ? `Ci sono ${d.proposte} proposte in attesa nell'Azienda.` : ""),
+    v("motore", "Un secondo cervello oltre a Gemini", env.OPENAI_API_KEY || env.MISTRAL_API_KEY || env.GROQ_API_KEY, "Con ChatGPT Pro: crediti API inclusi (segreto OPENAI_API_KEY). Gratis: Mistral (segreto MISTRAL_API_KEY).", true),
+    v("voce", "Voce di riserva quando finisce quella di Google", env.OPENAI_API_KEY, "Con la chiave OpenAI Jarvis continua a parlare con una voce naturale invece di quella del telefono.", true),
+    v("salute", "Dati di Apple Salute", d.salute, "Aggiunga al comando della sveglia l'invio di sonno e passi.", true),
+    v("casa", "Comandi della casa", d.casa, "Albero di Natale e condizionatori dai Comandi Rapidi (SmartThings).", true),
+  ];
+}
+
+// Voce di riserva con OpenAI (segreto OPENAI_API_KEY): stessa regia da maggiordomo, timbro scelto con VOCE_OPENAI (predefinito onyx)
+async function voceOpenAI(env, testo, chiave, cache, ctx) {
+  if (!env.OPENAI_API_KEY) return null;
+  try {
+    const r = await fetch("https://api.openai.com/v1/audio/speech", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.OPENAI_API_KEY },
+      body: JSON.stringify({ model: env.MODELLO_VOCE_OPENAI || "gpt-4o-mini-tts", voice: env.VOCE_OPENAI || "onyx", input: testo.slice(0, 3800), response_format: "wav",
+        instructions: "Parla in italiano perfetto, senza accento straniero. Tono: maggiordomo britannico colto e calmo, caldo e leggermente ironico, ritmo misurato." }) });
+    if (!r.ok) { const t = await r.text().catch(() => ""); await registra(env, "voce OpenAI", r.status === 401 ? "chiave non valida" : /credit_balance_exhausted|insufficient_quota/.test(t) ? "crediti del mese finiti" : "errore " + r.status); return null; }
+    const risposta = new Response(await r.arrayBuffer(), { headers: { "content-type": "audio/wav", "cache-control": "public, max-age=2592000", "x-voce": "openai" } });
+    if (cache && ctx?.waitUntil) ctx.waitUntil(cache.put(chiave, risposta.clone()));
+    return risposta;
+  } catch (e) { console.log("voce OpenAI", e.message); return null; }
 }
 
 // ============================================================================================ PORTA ===
@@ -1726,9 +1829,16 @@ export default {
     if (!via.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (via === "/api/config") return json({ nome: env.NOME || "", titolo: env.TITOLO || "signore", protetto: !!env.JARVIS_PASSWORD });
     if (!env.JARVIS_PASSWORD) return json({ errore: "Manca la password: aggiungi il segreto JARVIS_PASSWORD nelle impostazioni del Worker su Cloudflare." }, 503);
+    const ip = request.headers.get("cf-connecting-ip") || "sconosciuto";
+    if ((await bloccati(env))[ip] > Date.now()) return json({ errore: "Troppi tentativi sbagliati da questa connessione: riprovi tra un'ora." }, 429);
     const chiaveData = request.headers.get("x-jarvis-chiave") || (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");   // anche "Authorization: Bearer …" (Comandi Rapidi)
-    if (!uguali(chiaveData, env.JARVIS_PASSWORD)) {
-      await new Promise(r => setTimeout(r, 600));    // rallenta chi prova a indovinare
+    // La chiave dei Comandi Rapidi (segreto CHIAVE_COMANDI) apre solo gli indirizzi dei comandi, non la plancia
+    const perComandi = /^\/api\/(sveglia|guarda|protocollo|salute)(\/|$)/.test(via) && env.CHIAVE_COMANDI && uguali(chiaveData, env.CHIAVE_COMANDI);
+    if (!perComandi && !uguali(chiaveData, env.JARVIS_PASSWORD)) {
+      ctx.waitUntil(alRegista(env, "/sicurezza/errore", { ip, via }).then(x => x.json()).then(r => {      // il blocco vale subito anche in questa istanza, senza aspettare la cache
+        if (r && r.bloccatoFino) cacheBloccati = { t: cacheBloccati.t, v: { ...cacheBloccati.v, [ip]: r.bloccatoFino } };
+      }).catch(() => {}));
+      await new Promise(r => setTimeout(r, 1200));   // rallenta chi prova a indovinare
       return json({ errore: "Password non valida." }, 401);
     }
     if (via === "/api/guarda" && request.method === "POST") return guardaSchermo(env, request, url, ctx);
@@ -1794,6 +1904,9 @@ export default {
         if (!s) return json({ errore: "Non riesco a leggere un totale: è uno scontrino?" }, 400);
         return alRegista(env, "/finanze/aggiungi", { movimenti: [{ importo: s.importo, tipo: "uscita", categoria: s.categoria, descrizione: s.esercente || s.descrizione, data: s.data }], fonte: "scontrino" });
       }
+      if (via === "/api/registro" && request.method === "GET") return json({ voci: (await leggi(env, "registro", [])).slice().reverse() });
+      if (via === "/api/registro/svuota" && request.method === "POST") { await scrivi(env, "registro", []); return json({ ok: true }); }
+      if (via === "/api/dacompletare") return json({ voci: await daCompletare(env) });
       if (via === "/api/panoramica") {                    // la prima apertura del giorno: panoramica parlata
         const r = await alRegista(env, "/agenda/protocollo", { tipo: "panoramica" }).then(x => x.json()).catch(() => ({}));
         return json({ testo: r.testo || null });
@@ -1818,7 +1931,7 @@ export default {
         return json(await protocolli(env));
       }
       // Protocollo sveglia per i Comandi Rapidi (anche senza aprire la pagina): testo o audio con la voce di Jarvis
-      if (via === "/api/sveglia") { const r = await (await alRegista(env, "/agenda/sveglia", {})).json();
+      if (via === "/api/sveglia") { const r = await (await alRegista(env, "/agenda/sveglia", {})).json(); ctx.waitUntil(scrivi(env, "ultimaSveglia", { t: Date.now() }).catch(() => {}));
         return url.searchParams.get("formato") === "json" ? json(r) : new Response(r.testo, { headers: { "content-type": "text/plain; charset=utf-8" } }); }
       // Ogni protocollo anche dai Comandi Rapidi (per esempio l'automazione «quando arrivo a casa»): /api/protocollo/casa e /api/protocollo/casa/audio
       const pr = via.match(/^\/api\/protocollo\/([a-z0-9-]+)(\/audio)?$/i);

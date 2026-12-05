@@ -112,7 +112,7 @@ async function meteo(pos) {
 
 // Stato reale di ogni sistema, per il protocollo sveglia: niente è dichiarato operativo se non lo è davvero
 export async function statoSistemi(env, db, k, col) {
-  const cervelli = [env.GROQ_API_KEY && "Groq", env.GEMINI_API_KEY && "Gemini", env.GITHUB_MODELS_TOKEN && "GitHub Models", env.AI && "Cloudflare AI"].filter(Boolean);
+  const cervelli = [env.GROQ_API_KEY && "Groq", env.GEMINI_API_KEY && "Gemini", env.OPENAI_API_KEY && "OpenAI", env.MISTRAL_API_KEY && "Mistral", env.GITHUB_MODELS_TOKEN && "GitHub Models", env.AI && "Cloudflare AI"].filter(Boolean);
   const fatti = (((await db.get("memoria")) || {}).fatti || []).length, tg = (await db.get("telegram")) || {}, sc = ((await db.get("scorciatoie")) || {}).comandi || [];
   const a = (await db.get("agenda")) || {}, attivi = x => (x || []).filter(y => !y.fatto && y.attivo !== false).length;
   const az = k.organigramma ? await k.organigramma(env) : null, progetti = ((await db.get("progetti")) || []).filter(x => !["completato", "annullato", "errore"].includes(x.stato)).length;

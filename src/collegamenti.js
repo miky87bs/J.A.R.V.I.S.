@@ -72,8 +72,10 @@ export async function google(env, azione, parametri = {}) {
       ? await fetch(env.GOOGLE_SCRIPT_URL, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify(Object.fromEntries(q)), redirect: "follow" })
       : await fetch(env.GOOGLE_SCRIPT_URL + "?" + q.toString(), { redirect: "follow" });
     const testo = await r.text();
-    try { return JSON.parse(testo); } catch { return { errore: "Lo script Google non ha risposto correttamente (controlla che sia distribuito come applicazione web)." }; }
-  } catch (e) { return { errore: "Google non risponde: " + e.message }; }
+    let d; try { d = JSON.parse(testo); } catch { d = { errore: "Lo script Google non ha risposto correttamente (controlla che sia distribuito come applicazione web)." }; }
+    if (d.errore) globalThis.__registra?.(env, "Google", d.errore + " (" + azione + ")");
+    return d;
+  } catch (e) { globalThis.__registra?.(env, "Google", "non risponde: " + e.message); return { errore: "Google non risponde: " + e.message }; }
 }
 
 // --------------------------------------------------------------------------------------- casa: Shelly ---
@@ -109,7 +111,7 @@ export async function tg(env, metodo, corpo) {
     const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${metodo}`, corpo instanceof FormData
       ? { method: "POST", body: corpo } : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo || {}) });
     const d = await r.json().catch(() => ({}));
-    if (!d.ok) console.log("Telegram", metodo, JSON.stringify(d).slice(0, 200));
+    if (!d.ok) { console.log("Telegram", metodo, JSON.stringify(d).slice(0, 200)); globalThis.__registra?.(env, "Telegram", (d.description || "errore") + " (" + metodo + ")"); }
     return d.ok ? d.result : null;
   } catch (e) { console.log("Telegram errore", e.message); return null; }
 }
