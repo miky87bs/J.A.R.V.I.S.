@@ -116,9 +116,21 @@ export async function tg(env, metodo, corpo) {
   } catch (e) { console.log("Telegram errore", e.message); return null; }
 }
 
-export async function segretoTelegram(env) {          // firma che Telegram rimanda a ogni messaggio: così nessun altro può fingersi Telegram
-  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("jarvis|" + env.TELEGRAM_BOT_TOKEN + "|" + env.JARVIS_PASSWORD));
-  return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 48);
+// Firma che Telegram rimanda a ogni messaggio (così nessun altro può fingersi Telegram).
+// È casuale e salvata in memoria (KV «tgWebhook»): non dipende dalla password, quindi cambiarla non rompe Telegram.
+// È legata all'impronta del token del bot: se cambia il token, la firma vecchia non vale più e viene rifatta.
+const esa = b => [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+async function impronta(env) { return esa(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tg|" + env.TELEGRAM_BOT_TOKEN)))).slice(0, 16); }
+export async function segretoTelegram(env) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.MEMORIA) return null;
+  const s = await env.MEMORIA.get("tgWebhook", "json").catch(() => null);
+  return s?.segreto && s.token === await impronta(env) ? s.segreto : null;
+}
+export async function registraWebhook(env, origine, azzera = false) {   // (ri)collega il bot a Jarvis con una firma nuova
+  const segreto = esa(crypto.getRandomValues(new Uint8Array(24)));
+  const ok = await tg(env, "setWebhook", { url: origine + "/telegram/webhook", secret_token: segreto, allowed_updates: ["message", "callback_query"], drop_pending_updates: azzera });
+  if (ok) await env.MEMORIA.put("tgWebhook", JSON.stringify({ segreto, token: await impronta(env), quando: Date.now() }));
+  return !!ok;
 }
 
 export async function trascrivi(env, audio, mime = "audio/ogg") {   // vocali di Telegram → testo, con Gemini

@@ -6,7 +6,7 @@
 
 import { TEAM, AGENTI } from "./azienda.js";
 import { creaPDF } from "./pdf.js";
-import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, trascrivi } from "./collegamenti.js";
+import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, registraWebhook, trascrivi } from "./collegamenti.js";
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
 import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
@@ -77,6 +77,16 @@ async function bloccati(env) {
   if (Date.now() - cacheBloccati.t < 30000) return cacheBloccati.v;
   cacheBloccati = { t: Date.now(), v: await leggi(env, "bloccati", {}) };
   return cacheBloccati.v;
+}
+
+// Telegram abbinato ma senza firma valida (password o token cambiati, o versione vecchia): ricollego il bot da solo,
+// senza perdere l'abbinamento. Lo controllo al massimo ogni 6 ore, quando il titolare usa Jarvis.
+let controlloWebhook = 0;
+async function curaWebhook(env, origine) {
+  if (!env.TELEGRAM_BOT_TOKEN || await segretoTelegram(env)) return;
+  const conf = await (await alRegista(env, "/telegram")).json().catch(() => ({}));
+  if (!conf.chatId) return;
+  if (await registraWebhook(env, origine)) await registra(env, "Telegram", "Collegamento del bot rinnovato (firma di sicurezza aggiornata)");
 }
 
 // Registro di sistema: gli ultimi problemi, da mostrare al titolare (e da copiare a chi lo aiuta). Doppioni accorpati.
@@ -1576,7 +1586,9 @@ async function daTelegram(env, update, ctx) {
   const testoGrezzo = String(m.text || "");
   if (testoGrezzo.startsWith("/start")) {
     const codice = testoGrezzo.split(/\s+/)[1] || "";
-    if (conf.codice && codice === conf.codice && (!conf.chatId || String(conf.chatId) === String(m.chat.id))) {
+    // abbinamento solo in chat privata, da una persona (non un gruppo, non un altro bot), col codice del link
+    const privata = m.chat.type === "private" && m.from && !m.from.is_bot && String(m.from.id) === String(m.chat.id);
+    if (privata && conf.codice && uguali(codice, conf.codice) && (!conf.chatId || String(conf.chatId) === String(m.chat.id))) {
       await alRegista(env, "/telegram", { chatId: m.chat.id, codice: "" });
       await tg(env, "sendMessage", { chat_id: m.chat.id, text: `Buongiorno, ${env.TITOLO || "signore"}. Sono Jarvis: da qui può scrivermi o mandarmi vocali, e la avviserò quando l'Azienda ha bisogno di lei.` });
     }
@@ -1821,7 +1833,8 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), via = url.pathname;
     if (via === "/telegram/webhook" && request.method === "POST") {
-      if (!env.TELEGRAM_BOT_TOKEN || !uguali(request.headers.get("x-telegram-bot-api-secret-token") || "", await segretoTelegram(env))) return new Response("no", { status: 403 });
+      const firma = await segretoTelegram(env);
+      if (!firma || !uguali(request.headers.get("x-telegram-bot-api-secret-token") || "", firma)) return new Response("no", { status: 403 });
       const update = await request.json().catch(() => null);
       if (update) ctx.waitUntil(daTelegram(env, update, ctx).catch(e => console.log("telegram", e.message)));
       return new Response("ok");
@@ -1841,6 +1854,7 @@ export default {
       await new Promise(r => setTimeout(r, 1200));   // rallenta chi prova a indovinare
       return json({ errore: "Password non valida." }, 401);
     }
+    if (Date.now() - controlloWebhook > 6 * 3600e3) { controlloWebhook = Date.now(); ctx.waitUntil(curaWebhook(env, url.origin).catch(() => {})); }
     if (via === "/api/guarda" && request.method === "POST") return guardaSchermo(env, request, url, ctx);
     let corpo = {};
     if (request.method === "POST") { try { corpo = await request.json(); } catch { return json({ errore: "Richiesta non valida." }, 400); } }
@@ -1878,13 +1892,12 @@ export default {
         if (!env.TELEGRAM_BOT_TOKEN) return json({ errore: "Manca il segreto TELEGRAM_BOT_TOKEN su Cloudflare." }, 400);
         const me = await tg(env, "getMe", {});
         if (!me) return json({ errore: "Telegram non accetta il token del bot: controlli TELEGRAM_BOT_TOKEN." }, 400);
-        const ok = await tg(env, "setWebhook", { url: url.origin + "/telegram/webhook", secret_token: await segretoTelegram(env), allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
-        if (!ok) return json({ errore: "Non sono riuscito a collegare il bot a Jarvis." }, 500);
-        const codice = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000);
+        if (!await registraWebhook(env, url.origin, true)) return json({ errore: "Non sono riuscito a collegare il bot a Jarvis." }, 500);
+        const codice = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join("");   // va nel link: lungo e imprevedibile
         await alRegista(env, "/telegram", { codice, chatId: null });
         return json({ bot: me.username, codice, link: `https://t.me/${me.username}?start=${codice}` });
       }
-      if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
+      if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
       if (via === "/api/stato") return json({ servizi: [
         { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY },
