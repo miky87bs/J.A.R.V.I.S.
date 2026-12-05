@@ -402,7 +402,9 @@ textarea.campo{min-height:90px;resize:vertical}
   <div class="scheda" style="max-width:880px">
     <div class="testa"><div><h2 id="coT">COLLEGAMENTI</h2><p>Tutto gratuito. Le chiavi vanno solo su Cloudflare: Worker j-a-r-v-i-s → Settings → Variables and Secrets → Add → Secret.</p></div><button type="button" data-chiudi>Chiudi</button></div>
     <div style="display:grid;gap:14px">
-      <section class="panel"><h2>Cervelli</h2><p class="vuoto">Prova ogni servizio di intelligenza artificiale configurato con una domanda minima.</p>
+      <section class="panel"><h2>Cervelli</h2><p class="vuoto">Jarvis manda ai cervelli anche ciò che sa di lei (memoria, agenda, finanze, salute, diario). Spunti solo quelli a cui si fida a darlo: gli altri non vengono mai usati.</p>
+        <div id="cvFiducia" style="display:grid;gap:6px;margin-top:8px"></div>
+        <p class="vuoto" style="margin-top:10px">Prova ogni cervello configurato con una domanda minima (senza dati personali).</p>
         <button type="button" id="cvProva" style="margin-top:8px">Prova i cervelli</button><div id="cvLista" style="display:grid;gap:4px;margin-top:8px"></div></section>
       <section class="panel"><h2>Da completare</h2><p class="vuoto">Le cose lasciate a metà. Quelle segnate «facoltativo» migliorano Jarvis ma non sono necessarie.</p><div id="dcLista" style="display:grid;gap:6px;margin-top:8px"></div></section>
       <section class="panel"><h2>Registro di sistema</h2><p class="vuoto">Gli ultimi problemi incontrati da Jarvis (quote finite, servizi che non rispondono, tentativi di accesso). Se qualcosa non va, lo copi e lo mandi a chi la aiuta.</p>
@@ -1474,7 +1476,7 @@ async function apriCollegamenti(){
   $('tgScollega').hidden = !c.telegramCollegato; $('tgAttiva').textContent = c.telegramCollegato ? 'Ricollega' : 'Collega Telegram';
   etichetta($('stRicerca'), c.ricerca, c.tavily ? 'ATTIVA · GOOGLE + TAVILY' : 'ATTIVA · GOOGLE', 'MANCA UNA CHIAVE');
   etichetta($('stGoogle'), c.google, 'CONFIGURATO', 'DA CONFIGURARE');
-  caricaScorciatoie(); caricaDaCompletare(); caricaRegistro();
+  caricaScorciatoie(); caricaDaCompletare(); caricaRegistro(); caricaFiducia();
 }
 async function caricaDaCompletare(){ let d; try { d = await api('dacompletare'); } catch(_) { return; }
   const box = $('dcLista'); box.replaceChildren();
@@ -1492,6 +1494,16 @@ async function caricaRegistro(){ let d; try { d = await api('registro'); } catch
 let REGISTRO = [];
 $('rgCopia').onclick = async () => { const t = REGISTRO.map(v => new Date(v.t).toLocaleString('it-IT') + ' · ' + v.fonte + ': ' + v.testo + (v.volte > 1 ? ' (×' + v.volte + ')' : '')).join('\n') || 'Registro vuoto';
   try { await navigator.clipboard.writeText(t); $('rgInfo').textContent = 'Copiato.'; } catch(_) { $('rgInfo').textContent = 'Non riesco a copiare: tenga premuto sul testo per selezionarlo.'; } };
+async function caricaFiducia(dati){ let d = dati; if (!d) { try { d = await api('cervelli'); } catch(_) { return; } }
+  const box = $('cvFiducia'); box.replaceChildren();
+  d.cervelli.filter(c => c.configurato).forEach(c => { const l = document.createElement('label'); l.style.cssText = 'display:grid;grid-template-columns:22px minmax(0,1fr);gap:2px 8px;align-items:start;padding:4px 0;border-bottom:1px solid rgba(46,168,255,.12)';
+    const x = document.createElement('input'); x.type = 'checkbox'; x.checked = c.fidato; x.style.marginTop = '3px';
+    const t = document.createElement('b'); t.style.fontWeight = '600'; t.textContent = c.nome + (c.fidato ? '' : ' · escluso'); t.style.color = c.addestra && c.fidato ? 'var(--warn)' : '';
+    const n = document.createElement('span'); n.className = 'vuoto'; n.style.gridColumn = '2'; n.textContent = (c.addestra ? '⚠️ ' : '🔒 ') + c.nota;
+    x.onchange = async () => { if (x.checked && c.addestra && !confirm(c.nome + ': ' + c.nota + '.\nVuole davvero mandargli anche i suoi dati personali?')) { x.checked = false; return; }
+      try { caricaFiducia(await api('cervelli', { nome: c.nome, fidato: x.checked })); } catch(e) { x.checked = !x.checked; } };
+    l.append(x, t, n); box.append(l); });
+  if (!box.children.length) box.innerHTML = '<p class="vuoto">Nessun cervello configurato.</p>'; }
 $('cvProva').onclick = async () => { const b = $('cvProva'), box = $('cvLista'); b.disabled = true; b.textContent = 'Provo…'; box.replaceChildren();
   try { const d = await api('cervelli/prova', {});
     d.cervelli.forEach(c => { const r = document.createElement('div'); const ic = c.stato === 'ok' ? '✓' : c.stato === 'assente' ? '·' : '✗';

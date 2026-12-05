@@ -190,7 +190,11 @@ Aggiungile come **Secret** nello stesso punto:
 | `OPENROUTER_API_KEY` | [openrouter.ai/keys](https://openrouter.ai/keys): usa il «router gratuito», circa 50 richieste al giorno. Riserva di emergenza |
 
 Ordine dei cervelli: Groq → Gemini → OpenAI → Mistral → NVIDIA → GitHub Models → OpenRouter → Cloudflare. Se uno è esaurito passa al successivo.
-Attenzione: con Mistral gratuito e con i modelli gratuiti di OpenRouter i messaggi possono essere usati per addestrare i modelli: niente dati di lavoro.
+**Privacy dei cervelli.** Jarvis manda ai cervelli anche ciò che sa di te (memoria, agenda, finanze, salute, diario).
+Mistral gratuito, NVIDIA e i modelli gratuiti di OpenRouter possono usare i dati per addestrare i modelli: per questo
+sono **esclusi finché non li spunti** in Collegamenti → Cervelli. Per Mistral puoi prima spegnere l'addestramento
+(console.mistral.ai → Admin Console → Privacy) e poi spuntarlo. Groq, Gemini (in Europa), OpenAI, GitHub Models e
+Cloudflare non addestrano sui tuoi dati. In ogni caso: niente dati di lavoro riservati in Jarvis.
 
 ### 5. Come ti chiama Jarvis
 Su GitHub apri `wrangler.jsonc`, premi la matita ✏️, scrivi il tuo nome in `"NOME": ""` (e se vuoi cambia `"TITOLO"`),

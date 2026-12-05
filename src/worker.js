@@ -296,13 +296,36 @@ async function provaCervelli(env) {
   }));
 }
 
+// Fiducia: Jarvis manda ai cervelli anche ciò che sa del titolare (memoria, agenda, finanze, salute, diario).
+// I servizi gratuiti che possono usare i dati per addestrare i modelli restano esclusi finché il titolare non li abilita
+// (per Mistral: dopo aver spento l'addestramento in Admin Console → Privacy). Scelte salvate in KV «cervelliFidati».
+const CERVELLI = [
+  { nome: "Groq", chiave: "GROQ_API_KEY", addestra: false, nota: "non conserva e non addestra" },
+  { nome: "Gemini", chiave: "GEMINI_API_KEY", addestra: false, nota: "in Europa valgono le regole a pagamento: non usa i dati per migliorare i prodotti" },
+  { nome: "OpenAI", chiave: "OPENAI_API_KEY", addestra: false, nota: "le API non addestrano per impostazione" },
+  { nome: "Mistral", chiave: "MISTRAL_API_KEY", addestra: true, nota: "piano gratuito: addestra, a meno di spegnerlo in Admin Console → Privacy" },
+  { nome: "NVIDIA", chiave: "NVIDIA_API_KEY", addestra: true, nota: "prova gratuita: può usare domande e risposte per migliorare i suoi prodotti" },
+  { nome: "GitHub Models", chiave: "GITHUB_MODELS_TOKEN", addestra: false, nota: "controlli in GitHub → Settings → Copilot che la condivisione dati sia spenta" },
+  { nome: "OpenRouter", chiave: "OPENROUTER_API_KEY", addestra: true, nota: "modelli gratuiti: domande registrate e usabili per addestrare" },
+  { nome: "Cloudflare AI", chiave: "AI", addestra: false, nota: "non addestra" },
+];
+let cacheFidati = { t: 0, v: null };
+async function cervelliFidati(env) {
+  if (!cacheFidati.v || Date.now() - cacheFidati.t > 30000) cacheFidati = { t: Date.now(), v: await leggi(env, "cervelliFidati", {}) };
+  return cacheFidati.v;
+}
+const fidato = (scelte, c) => typeof scelte[c.nome] === "boolean" ? scelte[c.nome] : !c.addestra;
+const CHIAMA = { Groq: conGroq, Gemini: conGemini, "GitHub Models": conGithub, "Cloudflare AI": conCloudflare };
+
 async function pensa(env, sistema, messaggi, formatoJson = false) {
-  const r = (await conGroq(env, sistema, messaggi, formatoJson)) || (await conGemini(env, sistema, messaggi, formatoJson))
-    || (await conCompatibile(env, "OpenAI", sistema, messaggi, formatoJson)) || (await conCompatibile(env, "Mistral", sistema, messaggi, formatoJson))
-    || (await conCompatibile(env, "NVIDIA", sistema, messaggi, formatoJson)) || (await conGithub(env, sistema, messaggi, formatoJson))
-    || (await conCompatibile(env, "OpenRouter", sistema, messaggi, formatoJson)) || (await conCloudflare(env, sistema, messaggi, formatoJson));
-  if (!r) await registra(env, "cervello", "nessun motore ha risposto (quote finite o servizi non raggiungibili)");
-  return r;
+  const scelte = await cervelliFidati(env);
+  for (const c of CERVELLI) {
+    if (!env[c.chiave] || !fidato(scelte, c)) continue;
+    const r = CHIAMA[c.nome] ? await CHIAMA[c.nome](env, sistema, messaggi, formatoJson) : await conCompatibile(env, c.nome, sistema, messaggi, formatoJson);
+    if (r) return r;
+  }
+  await registra(env, "cervello", "nessun motore ha risposto (quote finite o servizi non raggiungibili)");
+  return null;
 }
 
 function estraiJson(testo) {
@@ -1921,6 +1944,14 @@ export default {
       }
       if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
       if (via === "/api/cervelli/prova" && request.method === "POST") return json({ cervelli: await provaCervelli(env) });
+      if (via === "/api/cervelli") {                    // elenco con fiducia (GET) o cambio di fiducia (POST {nome, fidato})
+        if (request.method === "POST") {
+          const s = { ...(await leggi(env, "cervelliFidati", {})) };
+          if (CERVELLI.some(c => c.nome === corpo.nome)) { s[corpo.nome] = !!corpo.fidato; await scrivi(env, "cervelliFidati", s); cacheFidati = { t: Date.now(), v: s }; }
+        }
+        const s = await cervelliFidati(env);
+        return json({ cervelli: CERVELLI.map(c => ({ nome: c.nome, configurato: !!env[c.chiave], addestra: c.addestra, fidato: fidato(s, c), nota: c.nota })) });
+      }
       if (via === "/api/stato") return json({ servizi: [
         { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "OpenAI", ok: !!env.OPENAI_API_KEY }, { nome: "Mistral", ok: !!env.MISTRAL_API_KEY },
         { nome: "NVIDIA", ok: !!env.NVIDIA_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN }, { nome: "OpenRouter", ok: !!env.OPENROUTER_API_KEY },
