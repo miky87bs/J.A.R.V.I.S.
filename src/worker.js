@@ -472,6 +472,7 @@ async function creaProgetto(db, richiesta) {
     partecipanti: [], compiti: [], domande: [], consulti: [], revisioni: [], verbale: [], relazione: null, passi: 0, motore: "",
     scene: [], seq: 0, errori: 0, avviso: "", pdf: false };
   verbale(p, "Titolare", richiesta, "incarico");
+  registraScena(p, [{ t: "vai", chi: ["jarvis"], dove: "riunione" }, { t: "dice", chi: "jarvis", testo: "Ricevuto. Studio l'incarico e convoco la squadra." }]);
   await salvaProgetto(db, p, true);
   await db.put("attivo", p.id);
   return { progetto: p };
@@ -715,7 +716,8 @@ async function passo(env, db, id) {
   az.fatti = ((await db.get("memoria")) || {}).fatti || [];
   az.passati = ((await db.get("progetti")) || []).filter(x => x.stato === "completato" && x.id !== p.id);
   p.passi++;
-  let esito = {};
+  let esito = {}, fase = p.stato === "convocazione" ? "riunione iniziale" : "relazione";
+  const inizio = Date.now();
   if (p.passi > MAX_PASSI) {
     verbale(p, "Jarvis", "L'incarico ha richiesto troppi passaggi: chiudo qui con quello che abbiamo.", "sistema");
     p.compiti.forEach(c => { if (c.stato !== "fatto") { c.stato = "fatto"; c.risultato ||= "Compito non completato."; } });
@@ -727,13 +729,25 @@ async function passo(env, db, id) {
     const capoDaFare = az.agenti.find(a => a.capo && p.partecipanti.includes(a.id) && !p.revisioni.some(r => r.capo === a.id)
       && p.compiti.filter(c => agenteDi(az, c.agente)?.team === a.team).length >= 2);
     if (consulto) esito = await rispondiConsulto(env, p, az, consulto, scena);
-    else if (compito) esito = await lavora(env, p, az, compito, scena);
+    else if (compito) {                                   // fino a 3 agenti lavorano insieme, ognuno con la sua chiamata
+      const pronti = p.compiti.filter(c => c.stato === "da_fare").slice(0, PARALLELI);
+      esito = unisciEsiti(await Promise.all(pronti.map(c => lavora(env, p, az, c, scena).catch(e => { console.log("lavora", e.message); return { riprova: true }; }))));
+      fase = "lavoro di " + pronti.map(c => nomeDi(az, c.agente)).join(", ");
+    }
     else if (p.compiti.some(c => c.stato === "attesa")) { p.stato = "attesa_risposte"; esito = { indice: true }; }
-    else if (capoDaFare) esito = await revisione(env, p, az, capoDaFare, scena);
+    else if (capoDaFare) {                                 // anche i capi rivedono insieme
+      const capi = az.agenti.filter(a => a.capo && p.partecipanti.includes(a.id) && !p.revisioni.some(r => r.capo === a.id)
+        && p.compiti.filter(c => agenteDi(az, c.agente)?.team === a.team).length >= 2).slice(0, PARALLELI);
+      esito = unisciEsiti(await Promise.all(capi.map(c => revisione(env, p, az, c, scena).catch(() => ({ riprova: true })))));
+      fase = "revisione";
+    }
     else esito = await relazione(env, p, az, scena);
   }
   if (esito.riprova) { p.passi--; p.errori = (p.errori || 0) + 1; p.avviso = "I motori non rispondono: la squadra riprova da sola tra poco."; }
   else { p.errori = 0; p.avviso = ""; }
+  const secondi = Math.round((Date.now() - inizio) / 1000);
+  p.tempi = [...(p.tempi || []), { fase, secondi, motore: p.motore || "" }].slice(-40);
+  if (secondi > 60) await registra(env, "Azienda", `passo lento: ${fase} ${secondi} s (${p.motore || "motore ?"})`);
   if (p.stato === "lavoro" && !p.compiti.some(c => c.stato === "da_fare") && !p.consulti.some(c => c.stato === "aperto") && p.compiti.some(c => c.stato === "attesa")) {
     p.stato = "attesa_risposte"; esito.indice = true;
   }
@@ -743,6 +757,11 @@ async function passo(env, db, id) {
   registraScena(p, scena);
   await salvaProgetto(db, p, true);
   return { progetto: p, riprova: !!esito.riprova };
+}
+
+const PARALLELI = 3;
+function unisciEsiti(lista) {                       // riprova solo se nessuno è riuscito a lavorare
+  return { riprova: lista.length > 0 && lista.every(e => e?.riprova), indice: lista.some(e => e?.indice) };
 }
 
 // --- Il titolare risponde a una domanda ---------------------------------------------------------------------
@@ -1157,7 +1176,7 @@ export class Regista {
       const p = r.progetto;
       if (p) await notifica(this.env, this.db, p).catch(e => console.log("notifica", e.message));
       if (!p || !["convocazione", "lavoro"].includes(p.stato)) { if (!p || !ATTIVI.includes(p.stato)) await this.state.storage.delete("attivo"); return; }
-      await this.sveglia(r.riprova ? Math.min(600000, 30000 * 2 ** Math.min(p.errori - 1, 4)) : 1500);
+      await this.sveglia(r.riprova ? Math.min(120000, 15000 * 2 ** Math.min(p.errori - 1, 3)) : 800);
     });
   }
 

@@ -1220,7 +1220,7 @@ async function fumetto(id, testo, domanda){
   f.classList.toggle('chiede', !!domanda); f.classList.toggle('dx', o.x > w - 180); f.classList.toggle('sx', o.x < 110);
   o.el.classList.add('parla'); f.classList.add('su');
   if (!/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) o.el.scrollIntoView({block: 'nearest', behavior: reduce ? 'auto' : 'smooth'});
-  await attesa(Math.min(7000, 1800 + testo.length*32) / VEL);
+  await attesa(Math.min(5000, 1300 + testo.length*24) / VEL / ritmo());
   f.classList.remove('su'); o.el.classList.remove('parla'); await attesa(200);
 }
 async function lavoraAnim(id){
@@ -1233,13 +1233,15 @@ function fineLavoro(){ lavorando.forEach(id => { const s = document.querySelecto
 
 // coda delle scene: un evento alla volta
 const coda = []; let inScena = null;
+// se la pagina resta indietro rispetto al lavoro vero, accelera da sola le animazioni per raggiungerlo
+const ritmo = () => coda.length > 12 ? 4 : coda.length > 5 ? 2 : 1;
 function recita(scena){ coda.push(...scena); if (!inScena) inScena = (async () => { while (coda.length){ const e = coda.shift(); try { await evento(e); } catch(_) {} } inScena = null; })(); return inScena; }
 async function evento(e){
   if (e.t === 'vai'){ const chi = e.chi.filter(id => omini[id]); await Promise.all(chi.map((id, i) => attesa(i*110/VEL).then(() => muovi(id, e.dove)))); }
   else if (e.t === 'dice') await fumetto(e.chi, e.testo, false);
   else if (e.t === 'chiede'){ if (omini[e.chi]) omini[e.chi].el.classList.add('attesa'); await fumetto(e.chi, e.testo, true); }
   else if (e.t === 'aggiorna'){ AZ = await api('azienda'); costruisciPalazzo(); if (visibile()) disponi(); }
-  else if (e.t === 'lavora'){ await lavoraAnim(e.chi); await attesa((visibile() ? 1400 : 0) / VEL); }
+  else if (e.t === 'lavora'){ await lavoraAnim(e.chi); await attesa((visibile() ? 900 : 0) / VEL / ritmo()); }
 }
 
 // scheda che si apre cliccando un omino
