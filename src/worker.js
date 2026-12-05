@@ -10,6 +10,7 @@ import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegr
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
 import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { RASSEGNA_BASE, scriviRassegna, eOraDellaRassegna } from "./rassegna.js";
+import { SCOMMESSE_BASE, STATI_APERTI, bilancio, testoBilancio, scriviRapporto, testoRapporto, scriviSchedine, testoSchedina, verificaSchedina, controllaEsiti, euro as euroSc } from "./scommesse.js";
 import { CUCINA_VUOTA, ZONE, leggiDieta, carica, scala, testoFrigo, calcolaSpesa, scriviSpesa, spuntaComprati, proponiPiatti, trovaPiatto, ingredientiDaTesto, contestoCucina, pastoDellOra, quanto } from "./cucina.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
@@ -116,6 +117,9 @@ const CUC_PROPONI = /\b(cosa|che cosa|che)\b.{0,15}\b(cucino|preparo|mangio|facc
 const CUC_CONFERMA = /\b(ho|abbiamo) (appena |gi[àa] )?(cucinato|preparato|mangiato)\b|\bconferm\w* (il |la )?(pasto|piatto|ricetta)\b|\bpreparo (il|la) (prim|second|terz)/i;
 const CUC_SPESA = /\b(aggiorna|rifai|ricalcola|compila|prepara|fammi|calcola)\b.{0,15}\blista (della |per la )?spesa\b/i;
 const CUC_DIETA = /\b(la mia )?dieta\b.{0,30}\b(oggi|domani|pranzo|cena|colazione|cosa prevede|cosa dice)\b|\bcosa prevede la dieta\b/i;
+const SC_RAPPORTO = /\b(rapporto|analisi) (delle |sulle )?partite\b|\bmatch analyst\b|\bpartite della settimana\b/i;
+const SC_SCHEDINE = /\bschedin[ae]\b|\bbet analyst\b/i;
+const SC_BILANCIO = /\b(bilancio|saldo|quanto ho (vinto|perso|giocato))\b.{0,25}\b(scommess|schedin|giocat)|\b(scommess|schedin)\w*.{0,20}\b(bilancio|saldo)\b/i;
 async function aggiornaSpesa(env) {                     // ricalcola la lista della spesa dalla dieta e dal frigo
   const d = await (await alRegista(env, "/cucina")).json();
   const r = await calcolaSpesa(env, d.cucina, adesso(), kit());
@@ -810,6 +814,13 @@ async function contestoVita(db, con, q) {
   if (vuole.diario) { const t = testoDiario((await db.get("diario")) || [], 7, false); if (t) parti.push(t); }
   const casa = /^life-(nutrizionista|capo)/.test(ruolo) || /^casa-/.test(ruolo)
     || /\b(frigo|dieta|spesa|cucin|ricett|pranzo|cena|colazione|piatt|mangi)/i.test(q);
+  if (/^scommesse-/.test(ruolo) || /\b(scommess|schedin|pronostic|partit[ae] della settimana|bet)/i.test(q)) {
+    const s = (await db.get("scommesse")) || {}, rp = s.rapporti?.[0];
+    if (rp) parti.push("ULTIMO RAPPORTO DEL MATCH ANALYST:\n" + testoRapporto(rp).slice(0, 3000));
+    const aperte = (s.schedine || []).filter(x => ["proposta", "da_confermare", "giocata"].includes(x.stato)).slice(0, 6);
+    if (aperte.length) parti.push("SCHEDINE APERTE:\n" + aperte.map(x => `[${x.stato}] ` + testoSchedina(x)).join("\n"));
+    if (s.schedine?.length) parti.push("BILANCIO SCOMMESSE: " + testoBilancio({ ...SCOMMESSE_BASE(), ...s, conf: { ...SCOMMESSE_BASE().conf, ...(s.conf || {}) } }, adesso()));
+  }
   if (casa) { const c = await db.get("cucina"); if (c) parti.push(contestoCucina({ ...CUCINA_VUOTA(), ...c }, adesso(), (await db.get("liste")) || {})); }
   return parti.join("\n\n");
 }
@@ -915,10 +926,70 @@ export class Regista {
     return r;
   }
 
+  // ---- Team Scommesse
+  async scommesseLeggi() {
+    const s = (await this.db.get("scommesse")) || {}, b = SCOMMESSE_BASE();
+    return { ...b, ...s, conf: { ...b.conf, ...(s.conf || {}) } };
+  }
+  scommesseModifica(fn) { return this.inFilaMem(async () => { const s = await this.scommesseLeggi(); const r = await fn(s); await this.db.put("scommesse", s); return r; }); }
+  async mandaTg(testo, extra = {}) {
+    const conf = (await this.db.get("telegram")) || {};
+    if (conf.chatId && this.env.TELEGRAM_BOT_TOKEN) await tg(this.env, "sendMessage", { chat_id: conf.chatId, text: String(testo).slice(0, 4000), disable_web_page_preview: true, ...extra });
+  }
+  async faiRapportoScommesse() {                         // match analyst → bet analyst → Telegram
+    const ora = adesso(), k = kit(), s = await this.scommesseLeggi();
+    const r = await scriviRapporto(this.env, s, ora, k).catch(e => ({ errore: e.message }));
+    if (r.errore) { await registra(this.env, "scommesse", r.errore); return r; }
+    const sc = await scriviSchedine(this.env, s, r.rapporto, ora, k).catch(e => ({ errore: e.message }));
+    await this.scommesseModifica(s2 => {
+      s2.rapporti.unshift(r.rapporto); s2.rapporti = s2.rapporti.slice(0, 8);
+      for (const x of s2.schedine) if (STATI_APERTI.includes(x.stato)) x.stato = "sostituita";
+      if (sc.schedine) s2.schedine.unshift(...sc.schedine); s2.schedine = s2.schedine.slice(0, 150);
+    });
+    await this.mandaTg(testoRapporto(r.rapporto));
+    await this.mandaTg(sc.schedine ? "🎯 Le schedine del bet analyst:\n\n" + sc.schedine.map(testoSchedina).join("\n\n") + "\n\nIl giorno prima della partita le ricontrollo con le ultime notizie e le chiedo conferma." : "🎯 " + sc.errore);
+    await this.avvisa(`⚽ Rapporto della settimana pronto${sc.schedine ? ` con ${sc.schedine.length} schedine proposte` : ""}: lo trova in Scommesse e su Telegram.`, "scommesse", true);
+    return { rapporto: r.rapporto, schedine: sc.schedine || [], avviso: sc.errore || null };
+  }
+  async controllaScommesse(forza = false) {              // ogni minuto: scadute, verifiche del giorno prima, esiti
+    const ora = adesso(), s = await this.scommesseLeggi();
+    if (s.schedine.some(x => STATI_APERTI.includes(x.stato) && x.primaPartita < ora.data))
+      await this.scommesseModifica(s2 => { for (const x of s2.schedine) if (STATI_APERTI.includes(x.stato) && x.primaPartita < ora.data) x.stato = "scaduta"; });
+    const v = s.schedine.find(x => x.stato === "proposta" && x.dataConferma <= ora.data && ora.hhmm >= s.conf.oraConferma && x.primaPartita >= ora.data);
+    if (v) {
+      await this.scommesseModifica(s2 => { const x = s2.schedine.find(y => y.id === v.id); if (x) x.stato = "da_confermare"; });
+      const ver = await verificaSchedina(this.env, v, kit()).catch(() => ({ giudizio: "confermo", nota: "Non sono riuscito a ricontrollare le notizie." }));
+      await this.scommesseModifica(s2 => { const x = s2.schedine.find(y => y.id === v.id); if (x) x.verifica = { ...ver, data: ora.data }; });
+      const icona = { confermo: "✅", modificherei: "⚠️", sconsiglio: "⛔" }[ver.giudizio];
+      await this.mandaTg(`🎫 Domani si gioca la schedina «${v.nome}».\n${testoSchedina(v)}\n\n${icona} Il bet analyst ${ver.giudizio}: ${ver.nota}\n\nLa gioca?`,
+        { reply_markup: { inline_keyboard: [[{ text: `✅ La gioco (${euroSc(v.puntataSuggerita)})`, callback_data: `sc:${v.id}:1` }, { text: "❌ La salto", callback_data: `sc:${v.id}:0` }]] } });
+      await this.avvisa(`🎫 Schedina «${v.nome}» da confermare per domani: il bet analyst ${ver.giudizio}. La trova in Scommesse e su Telegram.`, "scommesse", true);
+      return;
+    }
+    if (!forza && ora.hhmm < "09:00") return;
+    const daControllare = s.schedine.filter(x => x.stato === "giocata" && x.ultimaPartita < ora.data && (forza || x.controllato !== ora.data)).slice(0, forza ? 3 : 1);
+    for (const g of daControllare) {
+      await this.scommesseModifica(s2 => { const x = s2.schedine.find(y => y.id === g.id); if (x) x.controllato = ora.data; });
+      const e = await controllaEsiti(this.env, g, kit()).catch(() => null); if (!e) continue;
+      const x2 = await this.scommesseModifica(s2 => { const x = s2.schedine.find(y => y.id === g.id); if (!x) return null;
+        x.selezioni = e.selezioni;
+        if (e.stato) { x.stato = e.stato; x.chiusa = ora.data;
+          const qBase = x.quota || x.quotaTotale, annullate = e.selezioni.some(z => z.esito === "annullata");
+          x.vincita = e.stato === "vinta" ? Math.round(x.puntata * (annullate ? e.quota : qBase) * 100) / 100 : e.stato === "annullata" ? x.puntata : 0; }
+        return { ...x, testoBil: testoBilancio(s2, ora) }; });
+      if (x2?.stato && x2.stato !== "giocata") await this.mandaTg((x2.stato === "vinta" ? `🎉 Schedina «${x2.nome}» VINTA: ${euroSc(x2.vincita)}.` : x2.stato === "persa" ? `Schedina «${x2.nome}» persa.` : `Schedina «${x2.nome}» annullata: puntata restituita.`) +
+        "\n" + x2.selezioni.map(z => `• ${z.partita} ${z.risultato || ""}: ${z.mercato} ${z.scelta} ${z.esito === "vinta" ? "✅" : z.esito === "persa" ? "❌" : "↩️"}`).join("\n") + "\n\n" + x2.testoBil);
+    }
+  }
+
   async tick() {                                          // l'orologio: chiamato da Cloudflare ogni minuto
     await this.seminaProposte().catch(e => console.log("semi", e.message));
     const rc = { ...RASSEGNA_BASE(), ...((await this.db.get("rassegnaConf")) || {}) };
     if (eOraDellaRassegna(rc, adesso())) { rc.ultimo = adesso().data; await this.db.put("rassegnaConf", rc); await this.faiRassegna(); }
+    const scs = await this.scommesseLeggi();
+    if (scs.conf.attivo && eOraDellaRassegna({ attivo: true, giorno: scs.conf.giorno, ora: scs.conf.ora, ultimo: scs.ultimoRapporto }, adesso())) {
+      await this.scommesseModifica(s => { s.ultimoRapporto = adesso().data; }); await this.faiRapportoScommesse();
+    } else await this.controllaScommesse().catch(e => console.log("scommesse", e.message));
     const env = this.env, db = this.db, k = kit(), ora = adesso();
     const lavori = await this.inFilaMem(async () => {
       const a = { ...AGENDA_VUOTA(), ...((await db.get("agenda")) || {}) }, out = { promemoria: [], briefing: [], sentinelle: [], ricorrenti: [] };
@@ -1025,6 +1096,30 @@ export class Regista {
       await db.put("rassegnaConf", c); return json({ conf: c });
     }
     if (via === "/rassegna/genera") return json(await this.faiRassegna());
+    if (via === "/scommesse") { const s = await this.scommesseLeggi(), o = adesso();
+      return json({ conf: s.conf, rapporti: s.rapporti.slice(0, 3), schedine: s.schedine.slice(0, 60), mese: bilancio(s, o.data.slice(0, 8) + "01"), totale: bilancio(s), testo: testoBilancio(s, o) }); }
+    if (via === "/scommesse/conf") return json(await this.scommesseModifica(s => {
+      const c = s.conf;
+      if (Array.isArray(corpo.campionati)) { const l = corpo.campionati.map(x => pulisci(x, 40).trim()).filter(Boolean).slice(0, 4); if (l.length) c.campionati = l; }
+      if (Number.isInteger(corpo.giorno) && corpo.giorno >= 0 && corpo.giorno <= 6) c.giorno = corpo.giorno;
+      for (const o of ["ora", "oraConferma"]) if (/^\d{2}:\d{2}$/.test(corpo[o] || "")) c[o] = corpo[o];
+      for (const o of ["budget", "limiteMese"]) { const n = Number(corpo[o]); if (isFinite(n) && n >= 0 && n <= 5000) c[o] = Math.round(n * 100) / 100; }
+      if (typeof corpo.attivo === "boolean") c.attivo = corpo.attivo;
+      return { conf: c };
+    }));
+    if (via === "/scommesse/genera") return json(await this.faiRapportoScommesse());
+    if (via === "/scommesse/esiti") { await this.controllaScommesse(true); return json({ ok: true }); }
+    if (via === "/scommesse/schedina") return json(await this.scommesseModifica(s => {
+      const x = s.schedine.find(y => y.id === corpo.id); if (!x) return { errore: "Schedina non trovata." };
+      const n = v => { const q = Number(String(v ?? "").replace(",", ".")); return isFinite(q) && q > 0 ? Math.round(q * 100) / 100 : null; };
+      if (corpo.azione === "gioca") { if (!STATI_APERTI.includes(x.stato) && x.stato !== "scaduta" && x.stato !== "sostituita") return { errore: "Questa schedina è già " + x.stato + "." };
+        x.stato = "giocata"; x.giocata = adesso().data; x.puntata = n(corpo.puntata) ?? x.puntataSuggerita; x.quota = n(corpo.quota) ?? x.quotaTotale; }
+      else if (corpo.azione === "salta") { if (!STATI_APERTI.includes(x.stato)) return { errore: "Questa schedina è già " + x.stato + "." }; x.stato = "scartata"; }
+      else if (corpo.azione === "modifica" && x.stato === "giocata") { x.puntata = n(corpo.puntata) ?? x.puntata; x.quota = n(corpo.quota) ?? x.quota; }
+      else if (corpo.azione === "esito" && ["giocata", "vinta", "persa"].includes(x.stato) && ["vinta", "persa"].includes(corpo.esito)) { x.stato = corpo.esito; x.vincita = corpo.esito === "vinta" ? Math.round(x.puntata * x.quota * 100) / 100 : 0; x.chiusa = adesso().data; }
+      else return { errore: "Azione non valida." };
+      return { schedina: x };
+    }));
     if (via.startsWith("/cucina")) return this.inFilaMem(async () => {          // cucina: dieta, frigo virtuale, proposte, lista della spesa
       const c = { ...CUCINA_VUOTA(), ...((await db.get("cucina")) || {}) }, liste = (await db.get("liste")) || {}, k = kit(), oggi = adesso().data;
       const salva = () => db.put("cucina", c);
@@ -1398,6 +1493,21 @@ async function chat(env, corpo, ctx) {
     // ---- diario
     const prot = await protocolli(env), scelto = trovaProtocollo(prot.lista, testo);
     if (scelto) return rispondi(await testoProtocollo(env, scelto), "protocollo", { protocollo: { nome: scelto.id, ...scelto } });
+    // ---- scommesse
+    if (SC_BILANCIO.test(testo)) return rispondi((await (await alRegista(env, "/scommesse")).json()).testo, "scommesse");
+    if (SC_RAPPORTO.test(testo) || (SC_SCHEDINE.test(testo) && /\b(nuov|prepara|fammi|genera|rifai)/i.test(testo))) {
+      const d = await (await alRegista(env, "/scommesse")).json(), ultimo = d.rapporti[0];
+      const nuovo = /\b(nuov|prepara|fammi|genera|rifai|aggiorna)/i.test(testo) || !ultimo || ultimo.fino < adesso().data;
+      const r = nuovo ? await (await alRegista(env, "/scommesse/genera", {})).json() : { rapporto: ultimo, schedine: d.schedine.filter(x => ["proposta", "da_confermare"].includes(x.stato)) };
+      if (r.errore) return rispondi(r.errore, "scommesse");
+      const testoR = testoRapporto(r.rapporto) + (r.schedine?.length ? "\n\n" + r.schedine.map(testoSchedina).join("\n\n") : r.avviso ? "\n\n" + r.avviso : "");
+      return rispondi(testoR, "scommesse", { parlato: `${r.rapporto.sintesi} ${r.schedine?.length ? `Il bet analyst propone ${r.schedine.length} schedine: le trova scritte qui e in Scommesse.` : ""}` });
+    }
+    if (SC_SCHEDINE.test(testo)) {
+      const d = await (await alRegista(env, "/scommesse")).json(), aperte = d.schedine.filter(x => ["proposta", "da_confermare", "giocata"].includes(x.stato));
+      return rispondi(aperte.length ? aperte.map(x => `[${x.stato.replace("_", " ")}] ` + testoSchedina(x)).join("\n\n") + "\n\n" + d.testo : "Nessuna schedina aperta. Dica «prepara le schedine» per il rapporto della settimana.", "scommesse",
+        { parlato: aperte.length ? `Ha ${aperte.length} schedine aperte. ${d.testo}` : undefined });
+    }
     // ---- cucina
     if (CUC_SPESA.test(testo)) {
       const r = await aggiornaSpesa(env);
@@ -1709,7 +1819,14 @@ async function daTelegram(env, update, ctx) {
   const cb = update.callback_query;
   if (cb) {
     if (String(cb.message?.chat?.id) !== String(conf.chatId)) return;
-    const [, pid, si] = String(cb.data || "").split(":");
+    const [tipoCb, pid, si] = String(cb.data || "").split(":");
+    if (tipoCb === "sc") {                                // schedina: la gioco / la salto
+      const r = await (await alRegista(env, "/scommesse/schedina", { id: pid, azione: si === "1" ? "gioca" : "salta" })).json();
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: r.errore || (si === "1" ? "Segnata come giocata" : "Saltata") });
+      await tg(env, "editMessageReplyMarkup", { chat_id: conf.chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } });
+      if (!r.errore) await invia(si === "1" ? `✅ Segnata: «${r.schedina.nome}», puntata ${euroSc(r.schedina.puntata)} a quota ${r.schedina.quota}. Se ha giocato un importo o una quota diversi li corregga in Scommesse. Controllo io i risultati dopo le partite.` : "❌ Saltata. Nessun problema: non giocare è sempre una scelta valida.");
+      return;
+    }
     const r = await decidiProposta(env, pid, si === "1");
     await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: r.errore || (si === "1" ? "Approvata" : "Rifiutata") });
     await tg(env, "editMessageReplyMarkup", { chat_id: conf.chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } });
@@ -1790,6 +1907,8 @@ async function daTelegram(env, update, ctx) {
   if (/^\/diario/i.test(testo)) testo = "leggimi il diario della settimana";
   if (/^\/rassegna/i.test(testo)) testo = "leggimi la rassegna";
   if (/^\/frigo/i.test(testo)) testo = "cosa c'è nel frigo virtuale";
+  if (/^\/schedine/i.test(testo)) testo = "le mie schedine";
+  if (/^\/partite/i.test(testo)) testo = "rapporto delle partite";
   if (/^\/cucino/i.test(testo)) testo = "cosa cucino?";
   if (!testo) return;
   await tg(env, "sendChatAction", { chat_id: conf.chatId, action: "typing" });
@@ -2074,6 +2193,7 @@ export default {
         return json({ bot: me.username, codice, link: `https://t.me/${me.username}?start=${codice}` });
       }
       if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
+      if (["/api/scommesse", "/api/scommesse/conf", "/api/scommesse/genera", "/api/scommesse/esiti", "/api/scommesse/schedina"].includes(via)) return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
       if (via.startsWith("/api/cucina")) {
         const file = () => { const mime = /^image\/(jpeg|png|webp|heic)$|^application\/pdf$/.test(corpo.tipo || "") ? corpo.tipo : null, dati = String(corpo.dati || "");
           return mime && dati && dati.length < 14e6 ? { base64: dati, mime } : null; };

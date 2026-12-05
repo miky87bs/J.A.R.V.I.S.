@@ -128,6 +128,15 @@ Il tasto **Cucina** apre la stanza con il **frigo virtuale** (freezer, frigo con
 - A voce o su Telegram: «cosa c'è in frigo?», «cosa cucino per cena?», «aggiorna la lista della spesa», `/frigo`, `/cucino`.
 - Il **Team Casa** (Martina, Gino agente spesa, Chiara chef) arriva come proposta nell'Azienda: vede dieta, frigo e lista e si coordina con Nina, la nutrizionista del Life team.
 
+## Scommesse (Team Scommesse)
+
+Tasto **Scommesse**. Ogni lunedì alle 10 (giorno, ora e campionati nelle impostazioni) il **match analyst** cerca sul web le partite della settimana
+(calendario, forma, assenze, quote) e scrive il rapporto; il **bet analyst** lo legge e propone fino a 3 schedine dentro il **budget settimanale**.
+Il **giorno prima** della prima partita di ogni schedina (alle 18) la ricontrolla con le ultime notizie e chiede su Telegram «✅ La gioco / ❌ La salto».
+Dopo le partite Jarvis cerca i risultati, segna vinta o persa e aggiorna il **bilancio** (puntata e quota reali si correggono nella pagina).
+Superato il **limite di perdita del mese** non propone più schedine fino al mese dopo. In chat: «rapporto delle partite», «le mie schedine»,
+«bilancio delle scommesse», `/partite`, `/schedine`. Jarvis non gioca: solo operatori autorizzati ADM, vietato ai minori.
+
 ## Rassegna IA settimanale (Team IA)
 
 Ogni lunedì alle 8:30 (giorno e ora in Agenda → «Rassegna IA settimanale») il Team IA cerca sul web le novità su AI Act,

@@ -259,6 +259,15 @@ textarea.campo{min-height:90px;resize:vertical}
 .voce-spesa{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:6px;min-height:40px;border-bottom:1px solid rgba(46,168,255,.12)}
 .voce-spesa.fatta span{text-decoration:line-through;opacity:.55}
 .tag-auto{font:600 10px Orbitron,sans-serif;letter-spacing:.12em;color:var(--ok);border:1px solid rgba(53,242,160,.4);border-radius:999px;padding:2px 7px}
+/* ---- Scommesse */
+.schedina{border:1px solid rgba(46,168,255,.35);border-radius:4px 14px 4px 14px;padding:12px;display:grid;gap:8px;background:linear-gradient(135deg,rgba(46,168,255,.07),transparent)}
+.schedina header{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.schedina h4{margin:0;font:600 18px Rajdhani,sans-serif;color:var(--ink)}
+.stato-sc{font:600 10px Orbitron,sans-serif;letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid currentColor}
+.sel-sc{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:8px;align-items:center;border-top:1px solid rgba(46,168,255,.12);padding-top:6px;font-size:15px}
+.sel-sc b{color:var(--c1);font-weight:600}
+.partita-sc{border-bottom:1px solid rgba(46,168,255,.12);padding:8px 0;display:grid;gap:2px}
+.stelle{color:var(--oro);letter-spacing:2px}
 @media (prefers-reduced-motion:reduce){.anta{transition:none}.frigo.aperto .cibo{animation:none;opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}#boot .rb{transition:none}}
 </style>
@@ -268,7 +277,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCucina">Cucina</button><button type="button" id="apriCollegamenti">Collegamenti<span class="badge" id="badgeColl" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCucina">Cucina</button><button type="button" id="apriScommesse">Scommesse</button><button type="button" id="apriCollegamenti">Collegamenti<span class="badge" id="badgeColl" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <div id="striscia" aria-label="Riepilogo"></div>
   <aside id="sx">
@@ -473,6 +482,29 @@ textarea.campo{min-height:90px;resize:vertical}
           <form class="fila" id="cuListaF" style="margin-top:8px"><input class="campo" id="cuListaT" maxlength="80" placeholder="Aggiungi alla lista" style="flex:1 1 200px" aria-label="Aggiungi alla lista"><button type="submit">Aggiungi</button></form></section>
         <section class="panel"><h2>Ultimi pasti</h2><div id="cuPasti" class="vuoto"></div></section>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="velo" id="scommesse" role="dialog" aria-modal="true" aria-labelledby="scT">
+  <div class="scheda" style="max-width:1000px">
+    <div class="testa"><div><h2 id="scT">SCOMMESSE</h2><p>Il match analyst studia le partite della settimana, il bet analyst propone le schedine e il giorno prima le ricontrolla e le chiede conferma su Telegram. Jarvis non gioca al posto suo: solo siti e ricevitorie autorizzati ADM, vietato ai minori.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div style="display:grid;gap:14px">
+      <div class="kpi"><section class="panel"><h2>Saldo del mese</h2><b id="scSaldoM">–</b></section><section class="panel"><h2>Giocato nel mese</h2><b id="scGiocatoM">–</b></section><section class="panel"><h2>Vinte / perse</h2><b id="scVP">–</b></section></div>
+      <div class="fila"><button type="button" class="pieno" id="scGenera">⚽ Rapporto e schedine adesso</button><button type="button" id="scEsiti">Controlla i risultati</button></div>
+      <p class="avviso" id="scInfo" aria-live="polite"></p>
+      <section class="panel"><h2>Schedine</h2><div id="scSchedine" style="display:grid;gap:10px"></div></section>
+      <section class="panel"><h2>Rapporto del match analyst</h2><div id="scRapporto"></div></section>
+      <section class="panel"><h2>Impostazioni</h2>
+        <div style="display:grid;gap:8px">
+          <label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px"><input type="checkbox" id="scAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Rapporto automatico ogni
+            <select class="campo" id="scGiorno" style="width:auto"><option value="1">lunedì</option><option value="2">martedì</option><option value="3">mercoledì</option><option value="4">giovedì</option><option value="5">venerdì</option><option value="6">sabato</option><option value="0">domenica</option></select> alle <input class="campo" type="time" id="scOra" style="width:auto"></label>
+          <label>Campionati (separati da virgola, massimo 4)<input class="campo" id="scCampionati" maxlength="200" placeholder="Serie A, Champions League"></label>
+          <div class="fila"><label>Budget a settimana (€)<input class="campo" id="scBudget" type="number" min="0" step="1" inputmode="decimal" style="width:120px"></label>
+            <label>Limite di perdita al mese (€)<input class="campo" id="scLimite" type="number" min="0" step="1" inputmode="decimal" style="width:120px"></label>
+            <label>Conferma il giorno prima alle<input class="campo" type="time" id="scOraConf" style="width:auto"></label></div>
+          <p class="vuoto">Superato il limite di perdita del mese, il bet analyst smette di proporre schedine fino al mese dopo.</p>
+          <div class="fila"><button type="button" id="scSalva">Salva</button></div></div></section>
     </div>
   </div>
 </div>
@@ -1582,6 +1614,58 @@ $('cuAggiungi').onsubmit = async ev => { ev.preventDefault(); const nome = $('cu
 $('cuListaF').onsubmit = async ev => { ev.preventDefault(); const t = $('cuListaT').value.trim(); if (!t) return;
   try { CU.spesa = (await api('liste', { op: { azione: 'aggiungi', lista: 'spesa', voci: [t] } })).liste.spesa || []; $('cuListaT').value = ''; disegnaCucina(); } catch(e) { $('cuInfo').textContent = e.message; } };
 $('apriCucina').onclick = () => { apri('cucina'); $('cuInfo').textContent = ''; caricaCucina(); };
+
+// ------------------------------------------------------------------------------------- Scommesse ---
+let SCO = null;
+const euroSc = n => (n < 0 ? '-' : '') + Math.abs(n || 0).toFixed(2).replace('.', ',') + ' €';
+const dataSc = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+const STATI_SC = { proposta: ['proposta', 'var(--c1)'], da_confermare: ['da confermare', 'var(--warn)'], giocata: ['giocata', 'var(--oro)'], vinta: ['vinta', 'var(--ok)'], persa: ['persa', 'var(--err)'], annullata: ['annullata', 'var(--c2)'], scartata: ['saltata', 'var(--c2)'], scaduta: ['scaduta', 'var(--c2)'], sostituita: ['sostituita', 'var(--c2)'] };
+function disegnaScommesse(){
+  const m = SCO.mese, t = SCO.totale;
+  $('scSaldoM').textContent = euroSc(m.saldo); $('scSaldoM').style.color = m.saldo < 0 ? 'var(--err)' : m.saldo > 0 ? 'var(--ok)' : '';
+  $('scGiocatoM').textContent = euroSc(m.giocato); $('scVP').textContent = t.vinte + ' / ' + t.perse;
+  const c = SCO.conf; $('scAttivo').checked = c.attivo; $('scGiorno').value = String(c.giorno); $('scOra').value = c.ora; $('scOraConf').value = c.oraConferma;
+  $('scCampionati').value = c.campionati.join(', '); $('scBudget').value = c.budget; $('scLimite').value = c.limiteMese;
+  const box = $('scSchedine'); box.replaceChildren();
+  const visibili = SCO.schedine.filter(x => !['sostituita'].includes(x.stato)).slice(0, 20);
+  if (!visibili.length) box.innerHTML = '<p class="vuoto">Nessuna schedina. Prema «Rapporto e schedine adesso» oppure aspetti il rapporto automatico.</p>';
+  visibili.forEach(x => { const d = document.createElement('div'); d.className = 'schedina';
+    const h = document.createElement('header'); const h4 = document.createElement('h4'); h4.textContent = '🎫 ' + x.nome + ' · quota ' + (x.quota || x.quotaTotale);
+    const st = document.createElement('span'); st.className = 'stato-sc'; const [lab, col] = STATI_SC[x.stato] || [x.stato, 'var(--c1)']; st.textContent = lab; st.style.color = col; h.append(h4, st); d.append(h);
+    x.selezioni.forEach(z => { const r = document.createElement('div'); r.className = 'sel-sc'; const a = document.createElement('span'); a.textContent = dataSc(z.data);
+      const b = document.createElement('span'); b.innerHTML = '<b></b> <span class="vuoto"></span>'; b.querySelector('b').textContent = z.partita + (z.risultato ? ' ' + z.risultato : ''); b.querySelector('.vuoto').textContent = z.mercato + ' ' + z.scelta + (z.motivo ? ' — ' + z.motivo : '');
+      const e = document.createElement('span'); e.textContent = (z.quota ? '@' + z.quota + ' ' : '') + (z.esito === 'vinta' ? '✅' : z.esito === 'persa' ? '❌' : z.esito === 'annullata' ? '↩️' : ''); r.append(a, b, e); d.append(r); });
+    const info = document.createElement('p'); info.className = 'vuoto'; info.style.margin = 0;
+    info.textContent = (x.puntata ? 'Puntata ' + euroSc(x.puntata) : 'Puntata suggerita ' + euroSc(x.puntataSuggerita)) + ' · possibile vincita ' + euroSc((x.puntata || x.puntataSuggerita) * (x.quota || x.quotaTotale)) + (x.vincita ? ' · vinti ' + euroSc(x.vincita) : '') + (['proposta'].includes(x.stato) ? ' · conferma il ' + dataSc(x.dataConferma) : '') + (x.motivo ? ' · ' + x.motivo : '');
+    d.append(info);
+    if (x.verifica){ const v = document.createElement('p'); v.style.margin = 0; v.textContent = ({ confermo: '✅', modificherei: '⚠️', sconsiglio: '⛔' }[x.verifica.giudizio] || '') + ' Verifica del giorno prima: ' + x.verifica.nota; d.append(v); }
+    const az = document.createElement('div'); az.className = 'fila';
+    const bott = (t, cls, f) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (cls) b.className = cls; b.onclick = async () => { b.disabled = true; try { await f(); await caricaScommesse(); } catch(e) { $('scInfo').textContent = e.message; b.disabled = false; } }; az.append(b); return b; };
+    if (['proposta', 'da_confermare'].includes(x.stato)){
+      const p = document.createElement('input'); p.className = 'campo'; p.type = 'number'; p.min = '0'; p.step = '0.5'; p.value = x.puntataSuggerita; p.style.width = '100px'; p.setAttribute('aria-label', 'Puntata');
+      az.append(p); bott('✅ La gioco', 'pieno', () => api('scommesse/schedina', { id: x.id, azione: 'gioca', puntata: Number(p.value) })); bott('❌ La salto', '', () => api('scommesse/schedina', { id: x.id, azione: 'salta' })); }
+    if (x.stato === 'giocata'){
+      const p = document.createElement('input'); p.className = 'campo'; p.type = 'number'; p.min = '0'; p.step = '0.5'; p.value = x.puntata; p.style.width = '90px'; p.setAttribute('aria-label', 'Puntata reale');
+      const q = document.createElement('input'); q.className = 'campo'; q.type = 'number'; q.min = '1'; q.step = '0.01'; q.value = x.quota; q.style.width = '90px'; q.setAttribute('aria-label', 'Quota reale');
+      az.append(p, q); bott('Correggi', '', () => api('scommesse/schedina', { id: x.id, azione: 'modifica', puntata: Number(p.value), quota: Number(q.value) }));
+      bott('Vinta', '', () => api('scommesse/schedina', { id: x.id, azione: 'esito', esito: 'vinta' })); bott('Persa', 'rosso', () => api('scommesse/schedina', { id: x.id, azione: 'esito', esito: 'persa' })); }
+    if (az.children.length) d.append(az); box.append(d); });
+  const rp = SCO.rapporti[0], rb = $('scRapporto'); rb.replaceChildren();
+  if (!rp) rb.innerHTML = '<p class="vuoto">Ancora nessun rapporto.</p>';
+  else { const s = document.createElement('p'); s.textContent = 'Settimana ' + dataSc(rp.data) + '–' + dataSc(rp.fino) + ': ' + rp.sintesi; rb.append(s);
+    rp.partite.forEach(p => { const d = document.createElement('div'); d.className = 'partita-sc'; const t = document.createElement('div'); t.innerHTML = '<b></b> <span class="stelle"></span>';
+      t.querySelector('b').textContent = dataSc(p.data) + (p.ora ? ' ' + p.ora : '') + ' · ' + p.casa + '–' + p.ospite + ' · ' + p.pronostico + (p.quota ? ' @' + p.quota : ''); t.querySelector('.stelle').textContent = '★'.repeat(p.fiducia) + '☆'.repeat(5 - p.fiducia);
+      const a = document.createElement('span'); a.className = 'vuoto'; a.textContent = p.campionato + ' — ' + p.analisi; d.append(t, a); rb.append(d); });
+    if (rp.fonti?.length){ const f = document.createElement('p'); f.className = 'vuoto'; f.textContent = 'Fonti: ' + rp.fonti.map(x => x.titolo).join(' · '); rb.append(f); } }
+}
+async function caricaScommesse(){ try { SCO = await api('scommesse'); disegnaScommesse(); } catch(e) { $('scInfo').textContent = e.message; } }
+$('scGenera').onclick = async () => { const b = $('scGenera'); b.disabled = true; $('scInfo').textContent = 'Il match analyst studia le partite, poi il bet analyst prepara le schedine: un paio di minuti…';
+  try { const r = await api('scommesse/genera', {}); $('scInfo').textContent = r.errore || r.avviso || `Pronto: ${r.rapporto.partite.length} partite analizzate, ${r.schedine.length} schedine proposte. Mandato anche su Telegram.`; await caricaScommesse(); } catch(e) { $('scInfo').textContent = e.message; } b.disabled = false; };
+$('scEsiti').onclick = async () => { const b = $('scEsiti'); b.disabled = true; $('scInfo').textContent = 'Cerco i risultati delle partite…';
+  try { await api('scommesse/esiti', {}); $('scInfo').textContent = 'Risultati controllati.'; await caricaScommesse(); } catch(e) { $('scInfo').textContent = e.message; } b.disabled = false; };
+$('scSalva').onclick = async () => { try { await api('scommesse/conf', { attivo: $('scAttivo').checked, giorno: Number($('scGiorno').value), ora: $('scOra').value, oraConferma: $('scOraConf').value,
+  campionati: $('scCampionati').value.split(',').map(x => x.trim()).filter(Boolean), budget: Number($('scBudget').value), limiteMese: Number($('scLimite').value) }); $('scInfo').textContent = 'Impostazioni salvate.'; await caricaScommesse(); } catch(e) { $('scInfo').textContent = e.message; } };
+$('apriScommesse').onclick = () => { apri('scommesse'); $('scInfo').textContent = ''; caricaScommesse(); };
 $('fiPrima').onclick = () => { FI_MESE = meseVicino(FI_MESE, -1); caricaFinanze(); };
 $('fiDopo').onclick = () => { FI_MESE = meseVicino(FI_MESE, 1); caricaFinanze(); };
 $('fiNuovo').onsubmit = async e => { e.preventDefault(); const t = $('fiTesto').value.trim(); if (!t) return; $('fiInfo').textContent = 'Registro…';
