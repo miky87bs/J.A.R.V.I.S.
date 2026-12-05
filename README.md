@@ -165,6 +165,13 @@ dati aziendali, perché Jarvis non è nel Registro aziendale dei sistemi di IA. 
 
 ## L'Azienda
 
+**Come lavora (dal 5/12/2026).** Alla riunione iniziale Jarvis raccoglie subito, in un'unica volta, tutte le informazioni che servono
+(al massimo 6 domande, con esempi): la squadra parte solo dopo le risposte. Durante il lavoro un agente può chiedere ancora, ma tutto insieme
+e prima di scrivere. Ogni consegna passa un controllo di qualità: se contiene domande, «da definire» o «da verificare» senza soluzione, l'agente
+la riscrive. I capi decidono loro sui conflitti. La relazione finale è definitiva: risultato, decisioni, numeri e azioni concrete da fare subito;
+se un dato non c'era, la squadra usa un'ipotesi ragionevole e la dichiara. Tutti gli agenti hanno istruzioni riscritte con lo stesso schema
+(competenza, metodo, cosa chiedere subito, cosa consegnare); quelli creati su misura vengono riscritti da Jarvis, uno al minuto.
+
 La torre, dall'alto in basso:
 
 | Piano | Chi c'è |

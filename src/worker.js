@@ -200,10 +200,28 @@ function pulisciProtocollo(p, i) {
     brano: LINK_MUSICA.test(brano) ? brano : "", comando: pulisci(p.comando || "", 80).trim(), usaComando: !!p.usaComando };
 }
 
+// Versione delle istruzioni degli agenti: quando cambia, gli agenti di base e quelli dei team preparati da Jarvis
+// ricevono le istruzioni nuove; quelli creati su misura vengono riscritti dal Regista, uno alla volta (vedi riscriviAgenti).
+const VERSIONE_AGENTI = 2;
+function istruzioniModello(a) {
+  const base = AGENTI.find(x => x.id === a.id);
+  if (base) return base;
+  for (const p of PROPOSTE_PRONTE) { if (p.team.id !== a.team) continue; const m = p.agenti.find(x => norm(x.nome) === norm(a.nome)); if (m) return m; }
+  return null;
+}
 async function organigramma(env) {
   const salvato = await leggi(env, "azienda", null);
-  return salvato && Array.isArray(salvato.agenti) ? salvato : { team: TEAM, agenti: AGENTI };
+  if (!salvato || !Array.isArray(salvato.agenti)) return { team: TEAM, agenti: AGENTI };
+  if ((salvato.versione || 1) < VERSIONE_AGENTI) {
+    for (const a of salvato.agenti) { const m = istruzioniModello(a); if (m) { a.istruzioni = m.istruzioni; a.ruolo = m.ruolo; a.standard = VERSIONE_AGENTI; } }
+    salvato.versione = VERSIONE_AGENTI; await scrivi(env, "azienda", salvato);
+  }
+  return salvato;
 }
+const METODO_AGENTI = "METODO DELL'AZIENDA: le informazioni che ti mancano le chiedi tutte insieme all'inizio, con domande precise (meglio se con opzioni o esempi), " +
+  "e mai ciò che è già noto. Il lavoro che consegni è definitivo e pronto da usare: decisioni prese, numeri, nomi, passi concreti, nessuna domanda finale e nessun " +
+  "«da verificare» senza la tua soluzione. Se un dato resta sconosciuto anche dopo averlo chiesto, usi un'ipotesi ragionevole, la dichiari in una riga e vai avanti. " +
+  "Prima di consegnare ricontrolli coerenza, calcoli e vincoli del titolare.";
 
 // ------------------------------------------------------------------------------------------ cervello ---
 const REGOLE_VOCE = "Le risposte vengono lette ad alta voce: niente elenchi puntati, tabelle, simboli o markdown. " +
@@ -217,7 +235,7 @@ function personalita(env, agente) {
     return `Sei ${agente.nome}, ${agente.ruolo}, nell'Azienda di ${nome || "il titolare"}, guidata da Jarvis come CEO. ` +
       `Parli in italiano e dai del Lei al titolare. Adesso è ${ora}. Le tue istruzioni di lavoro:\n${agente.istruzioni}\n\n` +
       "Resta nel tuo campo: per il resto suggerisci il collega giusto o Jarvis. " + REGOLA_VERITA +
-      "Se ti manca un'informazione sul titolare, chiedila. " + REGOLE_VOCE;
+      "Se ti mancano informazioni sul titolare, chiedile tutte insieme, con domande precise. " + METODO_AGENTI + " " + REGOLE_VOCE;
   }
   return `Sei J.A.R.V.I.S., l'assistente personale di ${nome || "il tuo utente"}, ispirato al maggiordomo digitale dei film, ` +
     "e il CEO della sua Azienda di agenti specializzati. " +
@@ -429,6 +447,15 @@ function testoPassati(passati, richiesta, max = 6) {
   return scelti.slice(0, max).map(x => `- ${x.data} «${x.titolo}» (richiesta: ${x.richiesta.slice(0, 160)}): ${x.sintesi || "senza sintesi"}`).join("\n") || "Nessuno.";
 }
 
+// Una consegna è «aperta» se chiude con domande o rimandi invece che con un risultato (serve un'altra passata)
+function puntiAperti(t) {
+  const s = String(t || "");
+  const m = s.match(/\b(da (definire|verificare|confermare|decidere|stabilire)|chiedere al titolare|(il titolare|lei) (dovrebbe|deve|dovrà) (indicare|fornire|specificare|comunicare|farci sapere)|mi (serve|servono|servirebbe(ro)?) sapere|ci (faccia|fa) sapere|mi faccia sapere|fornisca|ci indichi|mi indichi|ci dica|mi dica|in attesa di (sue|vostre) (informazioni|indicazioni)|non (abbiamo|ho) (ancora )?(le )?informazioni)/i);
+  if (m) return "«" + m[0] + "»";
+  const domande = s.split(/\n/).filter(r => /\?\s*$/.test(r.trim())).length;
+  return domande >= 2 ? "domande al titolare" : null;
+}
+
 function lavoroColleghi(p, az, escluso) {
   const righe = p.compiti.filter(c => c.id !== escluso && c.stato === "fatto")
     .map(c => `- ${nomeDi(az, c.agente)} (${agenteDi(az, c.agente)?.ruolo || ""}) su "${c.compito}":\n${c.risultato.slice(0, 1400)}`);
@@ -461,10 +488,13 @@ async function convocazione(env, p, az, scena) {
     `Convochi la riunione. Scegli solo gli agenti davvero utili (da 1 a ${MAX_COMPITI}) e dai a ciascuno un compito concreto, ` +
     "svolgibile senza accesso a internet, scritto in una o due frasi. Non assegnare lo stesso lavoro a due agenti. " +
     "I capi dei team coinvolti partecipano comunque alla riunione: dai un compito a un capo solo se serve davvero. " +
+    "Prima che la squadra inizi, elenca in domande_iniziali TUTTE le informazioni che servono dal titolare per consegnare un lavoro completo e definitivo " +
+    "senza tornare a chiedere (obiettivo, budget, date, preferenze, vincoli…): solo quelle che non sono già scritte sopra, al massimo 6, ognuna precisa e con esempi o opzioni. " +
+    "Se è già tutto chiaro lascia la lista vuota. " +
     (p.assunzioniFatte || p.senzaAssunzioni ? "Lavora con i dipendenti che ci sono: non proporre assunzioni. "
       : "Se per fare bene l'incarico manca davvero una competenza che nessun dipendente ha, elencala in mancano (altrimenti lascia la lista vuota): il titolare deciderà se assumere. ") +
     'Rispondi con questo JSON: {"titolo":"titolo breve dell\'incarico","apertura":"una o due frasi con cui apri la riunione",' +
-    '"compiti":[{"agente":"id esatto dall\'elenco","compito":"cosa deve fare"}],"mancano":[{"competenza":"...","perche":"..."}]}';
+    '"compiti":[{"agente":"id esatto dall\'elenco","compito":"cosa deve fare"}],"domande_iniziali":["domanda per il titolare"],"mancano":[{"competenza":"...","perche":"..."}]}';
   const r = await pensaJson(env, sistema, richiesta);
   if (!r) { verbale(p, "Jarvis", "Non riesco a raggiungere i miei motori per convocare la riunione. Riprovo tra poco.", "sistema"); return { riprova: true }; }
   const mancano = !p.assunzioniFatte && !p.senzaAssunzioni && Array.isArray(r.dati.mancano) ? r.dati.mancano.filter(m => m?.competenza).slice(0, 3) : [];
@@ -500,8 +530,18 @@ async function convocazione(env, p, az, scena) {
     const frase = `${nomeDi(az, c.agente)}, ${c.compito.charAt(0).toLowerCase()}${c.compito.slice(1)}`;
     verbale(p, "Jarvis", frase); scena.push({ t: "dice", chi: "jarvis", testo: frase });
   }
+  // domande iniziali: tutta la squadra aspetta le risposte, così nessuno deve tornare a chiedere a lavoro avviato
+  const conoscenzeNote = await leggi(env, "conoscenze", []);
+  const iniziali = (Array.isArray(r.dati.domande_iniziali) ? r.dati.domande_iniziali : []).map(x => pulisci(x, 500)).filter(Boolean)
+    .filter(t => !conoscenzeNote.some(c => somiglianza(c.domanda, t) >= 0.6)).slice(0, 6);
+  for (const testo of iniziali) {
+    const q = { id: idNuovo(), agente: "jarvis", compito: null, testo, stato: "aperta", risposta: "", creata: oraItalia().breve };
+    p.domande.push(q); for (const c of p.compiti) { c.attese.push(q.id); c.stato = "attesa"; }
+    verbale(p, "Jarvis", testo, "domanda");
+  }
+  if (iniziali.length) scena.push({ t: "vai", chi: ["jarvis"], dove: "titolare" }, { t: "chiede", chi: "jarvis", testo: `Prima di iniziare mi servono ${iniziali.length === 1 ? "un'informazione" : iniziali.length + " informazioni"}, così la squadra consegna un lavoro definitivo.` }, { t: "vai", chi: ["jarvis"], dove: "scrivania" });
   scena.push({ t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "scrivania" });
-  p.stato = "lavoro";
+  p.stato = iniziali.length ? "attesa_risposte" : "lavoro";
   return { indice: true };
 }
 
@@ -518,10 +558,13 @@ async function lavora(env, p, az, compito, scena) {
     "1. Non inventare mai: dati personali del titolare (età, peso, budget, date, preferenze, obiettivi, dati di lavoro), prezzi, orari, disponibilità, nomi di locali o fatti che non conosci con certezza.\n" +
     "2. Se ti manca un'informazione, guarda prima COSE CHE JARVIS SA DEL TITOLARE, COSE GIÀ DETTE DAL TITOLARE, INCARICHI PASSATI e LAVORO DEI COLLEGHI: se c'è, usala senza chiedere di nuovo.\n" +
     "3. Se pensi che un collega possa saperla, consultalo (una sola volta per compito).\n" +
-    "4. Altrimenti chiedila al titolare: domande brevi, chiare, una cosa per domanda, al massimo 3, solo quelle davvero necessarie.\n" +
+    "4. Altrimenti chiedila al titolare SUBITO e TUTTO INSIEME (esito domande): domande brevi e precise, con esempi o opzioni, al massimo 3, solo quelle davvero necessarie. Dopo aver iniziato a scrivere il risultato non si chiede più nulla.\n" +
     (ricercaPossibile ? "5. Puoi cercare su internet (esito cerca, al massimo 3 volte per compito) per informazioni aggiornate: prezzi, orari, disponibilità, notizie. Usa solo ciò che trovi e cita la fonte; se non trovi, indica cosa verificare.\n"
       : "5. Non hai accesso a internet: per prezzi, orari e disponibilità spiega cosa verificare e dove, senza cifre inventate.\n") +
-    "6. Il risultato finisce nella relazione PDF: testo semplice in paragrafi, con elenchi che iniziano con un trattino se servono, al massimo 400 parole.\n" +
+    "6. Il risultato è DEFINITIVO e pronto da usare: decisioni prese, numeri, nomi, passi concreti. Vietato chiudere con domande al titolare, con «da definire» o con «da verificare» senza la tua soluzione. " +
+    "Se un dato manca ancora (il titolare non lo sa), scegli un'ipotesi ragionevole, dichiarala in una riga («Ipotesi: …») e completa il lavoro.\n" +
+    "7. Prima di consegnare ricontrolla: risponde a tutto il compito? numeri e calcoli giusti? coerente con i vincoli del titolare e con il lavoro dei colleghi?\n" +
+    "8. Il risultato finisce nella relazione PDF: testo semplice in paragrafi, con elenchi che iniziano con un trattino se servono, al massimo 450 parole.\n" +
     "Rispondi solo con JSON.";
   const consulti = p.consulti.filter(c => c.compito === compito.id && c.stato === "risposto").map(c => `- ${nomeDi(az, c.a)}: ${c.risposta}`).join("\n");
   const richiesta = `INCARICO DEL TITOLARE:\n${p.richiesta}\n\nIL TUO COMPITO:\n${compito.compito}\n\n` +
@@ -530,7 +573,8 @@ async function lavora(env, p, az, compito, scena) {
     (compito.note.length ? `INFORMAZIONI RICEVUTE PER QUESTO COMPITO:\n${compito.note.join("\n")}\n\n` : "") +
     (consulti ? `RISPOSTE DEI COLLEGHI CHE HAI CONSULTATO:\n${consulti}\n\n` : "") +
     `LAVORO DEI COLLEGHI:\n${lavoroColleghi(p, az, compito.id)}\n\nCOLLEGHI IN QUESTO INCARICO: ${colleghi || "nessuno"}\n\n` +
-    (ultima ? "Questo è l'ultimo tentativo: chiudi ora con esito fatto, indicando chiaramente cosa manca e cosa andrebbe verificato.\n\n" : "") +
+    (ultima ? "Questo è l'ultimo tentativo: chiudi ora con esito fatto e un risultato definitivo; dove manca un dato usa un'ipotesi dichiarata.\n\n" : "") +
+    (compito.rifinire ? `ATTENZIONE: la tua consegna precedente non era definitiva (${compito.rifinire}). Riscrivila completa: niente domande, niente punti aperti.\nCONSEGNA PRECEDENTE:\n${compito.risultato}\n\n` : "") +
     "Rispondi con UNO di questi JSON:\n" +
     '{"esito":"fatto","risultato":"il tuo lavoro completo","sintesi":"una o due frasi da condividere in riunione"}\n' +
     (ultima ? "" : '{"esito":"domande","domande":["domanda per il titolare"],"sintesi":"una frase: cosa ti serve e perché"}\n') +
@@ -583,9 +627,17 @@ async function lavora(env, p, az, compito, scena) {
     return { indice: true };
   }
 
-  // fatto (oppure risposta non valida all'ultimo tentativo)
+  // fatto (oppure risposta non valida all'ultimo tentativo): prima un controllo di qualità, una sola volta per compito
+  const bozza = pulisci(d.risultato || d.sintesi || "", 6000), aperto = puntiAperti(bozza);
+  if (aperto && !compito.rifinito && !ultima) {
+    compito.rifinito = true; compito.rifinire = aperto; compito.risultato = bozza; compito.tentativi--;
+    const frase = "Rileggo la mia consegna: la rendo definitiva, senza punti aperti.";
+    verbale(p, agente.nome, frase, "lavoro"); scena.push({ t: "dice", chi: agente.id, testo: frase });
+    return {};
+  }
+  delete compito.rifinire;
   compito.stato = "fatto";
-  compito.risultato = pulisci(d.risultato || d.sintesi || "Nessun risultato.", 6000);
+  compito.risultato = bozza || "Nessun risultato.";
   compito.sintesi = pulisci(d.sintesi || compito.risultato.slice(0, 200), 400);
   verbale(p, agente.nome, compito.sintesi, "avanzamento");
   scena.push({ t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "riunione" }, { t: "dice", chi: agente.id, testo: compito.sintesi }, { t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "scrivania" });
@@ -615,7 +667,7 @@ async function revisione(env, p, az, capo, scena) {
   const lavori = p.compiti.filter(c => agenteDi(az, c.agente)?.team === capo.team);
   const sistema = personalita(env, capo).replace(REGOLE_VOCE, "") + "\n\nNon aggiungere fatti nuovi: lavori solo su ciò che hanno scritto i colleghi. Rispondi solo con JSON.";
   const richiesta = `INCARICO:\n${p.richiesta}\n\nLAVORO DELLA TUA SQUADRA:\n` + lavori.map(c => `- ${nomeDi(az, c.agente)} (${agenteDi(az, c.agente)?.ruolo}):\n${c.risultato.slice(0, 2000)}`).join("\n\n") +
-    '\n\nCoordina: segnala incoerenze o conflitti, metti in ordine le priorità e indica cosa resta da verificare. ' +
+    '\n\nCoordina: risolvi tu incoerenze e conflitti scegliendo l\'opzione migliore (e dì quale e perché), metti in ordine le priorità e unisci il lavoro in un risultato unico e definitivo. Niente domande e niente punti lasciati aperti. ' +
     'JSON: {"revisione":"testo di coordinamento, massimo 200 parole","sintesi":"una o due frasi per la riunione"}';
   const r = await pensaJson(env, sistema, richiesta);
   if (!r) return { riprova: true };
@@ -631,9 +683,14 @@ async function relazione(env, p, az, scena) {
   const sistema = personalita(env, null).replace(REGOLE_VOCE, "") + "\n\nOra scrivi come CEO la relazione per il titolare. Non aggiungere fatti nuovi: usa solo il lavoro della squadra. Rispondi solo con JSON.";
   const qa = p.domande.filter(q => q.stato === "risposta").map(q => `- ${q.testo} → ${q.risposta}`).join("\n") || "Nessuna.";
   const richiesta = `INCARICO:\n${p.richiesta}\n\nLAVORO DELLA SQUADRA:\n${lavoroColleghi(p, az, null)}\n\nRISPOSTE DEL TITOLARE:\n${qa}\n\n` +
+    "La relazione è la consegna DEFINITIVA dell'incarico: la sintesi dà il risultato e le decisioni prese (con i numeri chiave), le azioni sono cose concrete che il titolare " +
+    "può fare subito (prenotare, comprare, inviare, iniziare), con date se servono. Vietato chiedere informazioni, rimandare a verifiche generiche o lasciare punti aperti: " +
+    "se la squadra ha usato ipotesi, dichiarale in una frase nella sintesi. " +
     'JSON: {"titolo":"titolo della relazione","sintesi":"sintesi per il titolare in 4-6 frasi","prossimi_passi":["azione concreta"],"chiusura":"una frase con cui chiudi la riunione"}';
-  const r = await pensaJson(env, sistema, richiesta);
+  let r = await pensaJson(env, sistema, richiesta);
   if (!r) return { riprova: true };
+  const aperto = puntiAperti([r.dati.sintesi, ...(Array.isArray(r.dati.prossimi_passi) ? r.dati.prossimi_passi : [])].join("\n"));
+  if (aperto) { const r2 = await pensaJson(env, sistema, richiesta + `\n\nLa tua bozza conteneva punti aperti (${aperto}): riscrivila definitiva.\nBOZZA: ${JSON.stringify(r.dati)}`); if (r2?.dati?.sintesi) r = r2; }
   p.relazione = {
     titolo: pulisci(r.dati.titolo || p.titolo, 120),
     sintesi: pulisci(r.dati.sintesi || "", 3000),
@@ -696,7 +753,7 @@ async function rispondi(env, db, corpo) {
   if (!q || q.stato !== "aperta") return { errore: "Domanda non trovata o già chiusa." };
   const az = await organigramma(env);
   const saltata = !!corpo.salta;
-  q.risposta = saltata ? "Il titolare non ha questa informazione: procedi senza, indicando cosa andrebbe verificato." : pulisci(corpo.risposta, 2000).trim();
+  q.risposta = saltata ? "Il titolare non ha questa informazione: procedi con un'ipotesi ragionevole, dichiarala in una riga e consegna comunque un lavoro definitivo." : pulisci(corpo.risposta, 2000).trim();
   if (!q.risposta) return { errore: "Scriva una risposta." };
   q.stato = "risposta";
   if (!saltata) {
@@ -710,7 +767,7 @@ async function rispondi(env, db, corpo) {
     c.attese = c.attese.filter(x => x !== q.id);
     if (!c.attese.length && c.stato === "attesa") c.stato = "da_fare";
   }
-  const frase = saltata ? `Il titolare non ha l'informazione chiesta da ${nomeDi(az, q.agente)}: si procede indicando cosa verificare.`
+  const frase = saltata ? `Il titolare non ha l'informazione chiesta da ${nomeDi(az, q.agente)}: si procede con un'ipotesi ragionevole.`
     : `Il titolare ha risposto a ${nomeDi(az, q.agente)}. Domanda: ${q.testo} Risposta: ${q.risposta}`;
   verbale(p, "Jarvis", frase, "risposta");
   registraScena(p, [{ t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "riunione" }, { t: "dice", chi: "jarvis", testo: frase }, { t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "scrivania" }]);
@@ -727,7 +784,7 @@ async function progettaProposta(env, az, richiesta, opz = {}) {
     "\n\nOra fai il direttore del personale. Il titolare decide solo se approvare: sei tu a progettare le figure, e devono essere le migliori nel loro campo. " +
     "Per ogni agente scrivi istruzioni di lavoro complete e professionali, da 8 a 15 frasi: competenze e metodo di lavoro, " +
     "quali informazioni chiedere al titolare prima di lavorare, come consegnare il risultato, limiti e cosa non fare. " +
-    "Ricorda in ogni istruzione che l'agente non inventa mai dati e chiede quando gli manca un'informazione. " +
+    "Ricorda in ogni istruzione che l'agente non inventa mai dati, chiede tutto ciò che gli manca insieme e all'inizio, e consegna un lavoro definitivo e pronto da usare. " +
     "Proponi solo le figure che servono davvero. Usa nomi propri italiani brevi, diversi da quelli già presenti. Rispondi solo con JSON.";
   const req = `ORGANIGRAMMA ATTUALE:\n${elencoAgenti(az)}\n\n` +
     (modifica ? `AGENTE DA MODIFICARE (mantieni lo stesso id "${modifica.id}" e lo stesso team):\n${JSON.stringify({ nome: modifica.nome, ruolo: modifica.ruolo, istruzioni: modifica.istruzioni })}\n\n` : "") +
@@ -771,7 +828,7 @@ async function applicaProposta(env, prop) {
   if (prop.team && !az.team.some(t => t.id === prop.team.id)) az.team.push(prop.team);
   for (const a of prop.agenti) {
     if (prop.tipo === "modifica") { const i = az.agenti.findIndex(x => x.id === a.id); if (i >= 0) az.agenti[i] = { ...az.agenti[i], nome: a.nome, ruolo: a.ruolo, istruzioni: a.istruzioni }; }
-    else az.agenti.push({ ...a, id: a.team + "-" + idNuovo() });
+    else { const m = istruzioniModello(a); az.agenti.push({ ...a, ...(m ? { istruzioni: m.istruzioni, ruolo: m.ruolo } : {}), id: a.team + "-" + idNuovo(), standard: VERSIONE_AGENTI }); }
   }
   await scrivi(env, "azienda", az);
   return az;
@@ -789,7 +846,7 @@ async function notifica(env, db, p) {
   let cambiato = false;
   for (const q of p.domande.filter(q => q.stato === "aperta" && !q.avvisata)) {
     const a = agenteDi(az, q.agente);
-    const m = await tg(env, "sendMessage", { chat_id: conf.chatId, text: `❓ ${a?.nome || q.agente} (${a?.ruolo || ""}) ha una domanda per «${p.titolo}»:\n\n${q.testo}\n\n↩️ Rispondi a questo messaggio per rispondere.` });
+    const m = await tg(env, "sendMessage", { chat_id: conf.chatId, text: `❓ ${q.agente === "jarvis" ? "Jarvis (CEO, prima di iniziare)" : `${a?.nome || q.agente} (${a?.ruolo || ""})`} ha una domanda per «${p.titolo}»:\n\n${q.testo}\n\n↩️ Rispondi a questo messaggio per rispondere.` });
     q.avvisata = true; cambiato = true;
     if (m?.message_id) mappa[m.message_id] = { progetto: p.id, domanda: q.id };
   }
@@ -1007,8 +1064,28 @@ export class Regista {
     }
   }
 
+  // Agenti creati su misura: riscrive le loro istruzioni secondo lo standard attuale, uno per volta (massimo 3 tentativi ciascuno)
+  async riscriviAgenti() {
+    const az = await organigramma(this.env);
+    const a = az.agenti.find(x => (x.standard || 1) < VERSIONE_AGENTI && !istruzioniModello(x) && (x.tentativiStd || 0) < 3);
+    if (!a) return;
+    a.tentativiStd = (a.tentativiStd || 0) + 1;
+    const r = await pensaJson(this.env, "Sei il direttore del personale dell'Azienda di Jarvis. Riscrivi le istruzioni di lavoro di un agente perché sia il migliore nel suo campo. Rispondi solo con JSON.",
+      `AGENTE: ${a.nome}, ${a.ruolo}\nISTRUZIONI ATTUALI:\n${a.istruzioni}\n\n` +
+      "Riscrivile in 6-10 frasi, mantenendo ruolo, campo e regole particolari già presenti: 1) competenza ed esperienza specifiche; 2) metodo di lavoro passo per passo; " +
+      "3) quali informazioni chiedere al titolare SUBITO e tutte insieme; 4) cosa consegnare: un risultato definitivo e pronto da usare, senza domande finali né punti aperti, " +
+      "con ipotesi dichiarate se un dato manca; 5) limiti (non inventa dati, cosa non fa). " +
+      'JSON: {"istruzioni":"..."}');
+    const nuove = pulisci(r?.dati?.istruzioni || "", 3000);
+    const salva = await organigramma(this.env), x = salva.agenti.find(y => y.id === a.id); if (!x) return;
+    x.tentativiStd = a.tentativiStd;
+    if (nuove.length > 200) { x.istruzioni = nuove; x.standard = VERSIONE_AGENTI; }
+    await scrivi(this.env, "azienda", salva);
+  }
+
   async tick() {                                          // l'orologio: chiamato da Cloudflare ogni minuto
     await this.seminaProposte().catch(e => console.log("semi", e.message));
+    await this.riscriviAgenti().catch(e => console.log("riscrittura agenti", e.message));
     const rc = { ...RASSEGNA_BASE(), ...((await this.db.get("rassegnaConf")) || {}) };
     if (eOraDellaRassegna(rc, adesso())) { rc.ultimo = adesso().data; await this.db.put("rassegnaConf", rc); await this.faiRassegna(); }
     const scs = await this.scommesseLeggi();

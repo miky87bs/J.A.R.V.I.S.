@@ -1417,7 +1417,7 @@ function disegnaDomande(){
   const attiva = document.activeElement && box.contains(document.activeElement) ? document.activeElement.closest('form')?.dataset.q : null;
   box.dataset.firma = firma; box.replaceChildren();
   aperte.forEach(q => {
-    const a = AZ.agenti.find(x => x.id === q.agente) || {nome: q.agente, ruolo: '', team: ''};
+    const a = AZ.agenti.find(x => x.id === q.agente) || (q.agente === 'jarvis' ? {nome: 'Jarvis', ruolo: 'CEO · prima di iniziare', team: ''} : {nome: q.agente, ruolo: '', team: ''});
     const c = document.createElement('form'); c.className = 'domanda';
     c.innerHTML = '<div class="chi"><i></i><span></span></div><p></p><textarea class="campo" maxlength="2000" aria-label="Risposta"></textarea><div class="fila"><button class="pieno" type="submit">Rispondi</button><button type="button" data-salta>Non lo so</button></div>';
     c.querySelector('.chi i').style.background = coloreTeam(a.team); c.querySelector('.chi span').textContent = (a.nome + ' · ' + a.ruolo).toUpperCase();
