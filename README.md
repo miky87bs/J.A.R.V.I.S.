@@ -194,18 +194,17 @@ Aggiungile come **Secret** nello stesso punto:
 | Nome | Dove si prende |
 |---|---|
 | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
-| `GITHUB_MODELS_TOKEN` | GitHub → Settings → Developer settings → Fine-grained tokens, con il solo permesso **Models: Read** |
 | `MISTRAL_API_KEY` | [console.mistral.ai](https://console.mistral.ai) → piano gratuito *Experiment* (serve solo il numero di telefono, niente carta) → API Keys |
 | `OPENAI_API_KEY` | solo con **ChatGPT Pro**, che include crediti API mensili: [platform.openai.com](https://platform.openai.com) → collega l'organizzazione al piano Pro → API keys. Lascia **spento** l'*Auto recharge*: finiti i crediti si ferma, non addebita nulla. Dà anche la voce di riserva quando finisce quella di Google |
 
 | `NVIDIA_API_KEY` | [build.nvidia.com](https://build.nvidia.com) → accedi (programma sviluppatori NVIDIA, gratuito, verifica col telefono) → *Get API Key*. Modelli aperti (Nemotron, DeepSeek…), 40 richieste al minuto |
 | `OPENROUTER_API_KEY` | [openrouter.ai/keys](https://openrouter.ai/keys): usa il «router gratuito», circa 50 richieste al giorno. Riserva di emergenza |
 
-Ordine dei cervelli: Gemini → OpenAI → Mistral → NVIDIA → GitHub Models → OpenRouter → Cloudflare. Se uno è esaurito passa al successivo.
+Ordine dei cervelli: Gemini → OpenAI → Mistral → NVIDIA → OpenRouter → Cloudflare. (GitHub Models è stato chiuso da GitHub il 30/7/2026.) Se uno è esaurito passa al successivo.
 **Privacy dei cervelli.** Jarvis manda ai cervelli anche ciò che sa di te (memoria, agenda, finanze, salute, diario).
 Mistral gratuito, NVIDIA e i modelli gratuiti di OpenRouter possono usare i dati per addestrare i modelli: per questo
 sono **esclusi finché non li spunti** in Collegamenti → Cervelli. Per Mistral puoi prima spegnere l'addestramento
-(console.mistral.ai → Admin Console → Privacy) e poi spuntarlo. Gemini (in Europa), OpenAI, GitHub Models e
+(console.mistral.ai → Admin Console → Privacy) e poi spuntarlo. Gemini (in Europa), OpenAI e
 Cloudflare non addestrano sui tuoi dati. In ogni caso: niente dati di lavoro riservati in Jarvis.
 
 ### 5. Come ti chiama Jarvis

@@ -1,5 +1,5 @@
 // J.A.R.V.I.S. su Cloudflare – il cervello.
-// Riceve le domande dalla pagina, sceglie il motore gratuito disponibile (Gemini → OpenAI → Mistral → NVIDIA → GitHub Models → OpenRouter → Workers AI),
+// Riceve le domande dalla pagina, sceglie il motore gratuito disponibile (Gemini → OpenAI → Mistral → NVIDIA → OpenRouter → Workers AI),
 // conserva appunti, organigramma, conoscenze e progetti dell'Azienda nel database KV di Cloudflare
 // e porta avanti gli incarichi un passo alla volta (riunione, lavoro, domande al titolare, relazione).
 // Idee di partenza: progetto "jarvis-base" di Andrea Buzzatti (licenza MIT).
@@ -15,8 +15,6 @@ import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemor
 
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 const GEMINI_MODELLI = ["gemini-flash-latest", "gemini-flash-lite-latest"];
-const GITHUB_URL = "https://models.github.ai/inference/chat/completions";
-const GITHUB_MODELLI = ["openai/gpt-4.1-mini", "openai/gpt-4o-mini", "meta/Llama-3.3-70B-Instruct"];
 const CF_MODELLI = ["@cf/zai-org/glm-4.7-flash", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"];
 
 const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
@@ -207,24 +205,6 @@ async function conGemini(env, sistema, messaggi, formatoJson) {
   return null;
 }
 
-async function conGithub(env, sistema, messaggi, formatoJson) {
-  if (!env.GITHUB_MODELS_TOKEN) return null;
-  const modelli = env.MODELLO_GITHUB ? [env.MODELLO_GITHUB, ...GITHUB_MODELLI] : GITHUB_MODELLI;
-  for (const modello of modelli) {
-    try {
-      const corpo = { model: modello, max_tokens: formatoJson ? 2500 : 900, messages: [{ role: "system", content: sistema }, ...messaggi] };
-      if (formatoJson) corpo.response_format = { type: "json_object" };
-      const r = await fetch(GITHUB_URL, { method: "POST", headers: { "content-type": "application/json", accept: "application/vnd.github+json",
-        authorization: "Bearer " + env.GITHUB_MODELS_TOKEN, "x-github-api-version": "2022-11-28" }, body: JSON.stringify(corpo) });
-      if (!r.ok) { console.log("GitHub Models", modello, r.status); continue; }
-      const d = await r.json();
-      const testo = (d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      if (testo) return { testo, motore: "GitHub Models · " + modello.split("/").pop() };
-    } catch (e) { console.log("GitHub Models errore", e.message); }
-  }
-  return null;
-}
-
 async function conCloudflare(env, sistema, messaggi, formatoJson) {
   if (!env.AI) return null;
   for (const modello of CF_MODELLI) {
@@ -243,23 +223,36 @@ const MOTORI_EXTRA = {
   OpenAI: { url: "https://api.openai.com/v1/chat/completions", chiave: "OPENAI_API_KEY", modello: "MODELLO_OPENAI", modelli: ["gpt-5.4-mini", "gpt-5.4-nano"], token: "max_completion_tokens" },
   Mistral: { url: "https://api.mistral.ai/v1/chat/completions", chiave: "MISTRAL_API_KEY", modello: "MODELLO_MISTRAL", modelli: ["mistral-small-latest", "mistral-medium-latest"], token: "max_tokens" },
   // NVIDIA (build.nvidia.com): modelli aperti gratuiti, 40 richieste al minuto
-  NVIDIA: { url: "https://integrate.api.nvidia.com/v1/chat/completions", chiave: "NVIDIA_API_KEY", modello: "MODELLO_NVIDIA", modelli: ["nvidia/nemotron-3-super-120b-a12b", "deepseek-ai/deepseek-v3.1"], token: "max_tokens" },
+  NVIDIA: { url: "https://integrate.api.nvidia.com/v1/chat/completions", chiave: "NVIDIA_API_KEY", modello: "MODELLO_NVIDIA", modelli: ["nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b", "deepseek-ai/deepseek-v3.1"], token: "max_tokens" },
   // OpenRouter: il «router gratuito» sceglie da solo un modello aperto gratuito (circa 50 richieste al giorno)
   OpenRouter: { url: "https://openrouter.ai/api/v1/chat/completions", chiave: "OPENROUTER_API_KEY", modello: "MODELLO_OPENROUTER", modelli: ["openrouter/free"], token: "max_tokens" },
 };
+// Ultimo errore di ogni cervello, in parole semplici (per «Prova i cervelli»)
+const ultimoErrore = {};
+function spiegaErrore(status, t) {
+  const testo = String(t || "").replace(/\s+/g, " ");
+  const msg = (testo.match(/"(?:message|detail|error)"\s*:\s*"([^"]{3,160})"/) || [])[1] || testo.slice(0, 120);
+  if (status === 401) return "chiave non valida o non ancora attiva (401): ricopi la chiave su Cloudflare, senza spazi";
+  if (status === 403) return "accesso negato (403): " + msg;
+  if (status === 404) return "modello non disponibile (404): " + msg;
+  if (status === 429) return /credit|quota|insufficient/i.test(testo) ? "quota o crediti finiti (429)" : "troppe richieste in questo momento (429)";
+  return "errore " + status + ": " + msg;
+}
 async function conCompatibile(env, nome, sistema, messaggi, formatoJson) {
   const m = MOTORI_EXTRA[nome]; if (!env[m.chiave]) return null;
+  const chiaveApi = String(env[m.chiave]).trim();
   for (const modello of env[m.modello] ? [env[m.modello], ...m.modelli] : m.modelli) {
     try {
       const corpo = { model: modello, [m.token]: formatoJson ? 4000 : 1500, messages: [{ role: "system", content: sistema }, ...messaggi] };
       if (formatoJson) corpo.response_format = { type: "json_object" };
-      const r = await fetch(m.url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env[m.chiave] }, body: JSON.stringify(corpo) });
-      if (!r.ok) { const t = await r.text().catch(() => ""); console.log(nome, modello, r.status, t.slice(0, 200));
+      const r = await fetch(m.url, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + chiaveApi }, body: JSON.stringify(corpo) });
+      if (!r.ok) { const t = await r.text().catch(() => ""); console.log(nome, modello, r.status, t.slice(0, 200)); ultimoErrore[nome] = modello + ": " + spiegaErrore(r.status, t);
         if (r.status === 401 || r.status === 403 || /credit_balance_exhausted|insufficient_quota/.test(t)) { await registra(env, nome, r.status === 401 ? "chiave non valida" : /credit/.test(t) ? "crediti del mese finiti" : "accesso negato (" + r.status + ")"); break; }
         continue; }
       const d = await r.json(), testo = (d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      if (testo) return { testo, motore: nome + " · " + modello };
-    } catch (e) { console.log(nome, "errore", e.message); }
+      if (testo) { delete ultimoErrore[nome]; return { testo, motore: nome + " · " + modello }; }
+      ultimoErrore[nome] = modello + ": risposta vuota";
+    } catch (e) { console.log(nome, "errore", e.message); ultimoErrore[nome] = "connessione non riuscita: " + e.message; }
   }
   return null;
 }
@@ -269,14 +262,14 @@ async function provaCervelli(env) {
   const domanda = [{ role: "user", content: "Rispondi solo con la parola: pronto" }], sistema = "Sei un controllo di funzionamento.";
   const prove = [["Gemini", "GEMINI_API_KEY", () => conGemini(env, sistema, domanda)],
     ...Object.entries(MOTORI_EXTRA).map(([n, m]) => [n, m.chiave, () => conCompatibile(env, n, sistema, domanda)]),
-    ["GitHub Models", "GITHUB_MODELS_TOKEN", () => conGithub(env, sistema, domanda)], ["Cloudflare AI", "AI", () => conCloudflare(env, sistema, domanda)]];
+    ["Cloudflare AI", "AI", () => conCloudflare(env, sistema, domanda)]];
   return Promise.all(prove.map(async ([nome, chiave, f]) => {
     if (!env[chiave]) return { nome, stato: "assente" };
     const t = Date.now();
     try {
       const r = await Promise.race([f(), new Promise(ok => setTimeout(() => ok("tempo"), 20000))]);
       if (r === "tempo") return { nome, stato: "errore", dettaglio: "non ha risposto entro 20 secondi" };
-      return r ? { nome, stato: "ok", modello: r.motore.split(" · ")[1] || "", ms: Date.now() - t } : { nome, stato: "errore", dettaglio: "chiave non valida o quota finita (vedi Registro di sistema)" };
+      return r ? { nome, stato: "ok", modello: r.motore.split(" · ")[1] || "", ms: Date.now() - t } : { nome, stato: "errore", dettaglio: ultimoErrore[nome] || "chiave non valida o quota finita (vedi Registro di sistema)" };
     } catch (e) { return { nome, stato: "errore", dettaglio: String(e.message || e).slice(0, 120) }; }
   }));
 }
@@ -289,7 +282,6 @@ const CERVELLI = [
   { nome: "OpenAI", chiave: "OPENAI_API_KEY", addestra: false, nota: "le API non addestrano per impostazione" },
   { nome: "Mistral", chiave: "MISTRAL_API_KEY", addestra: true, nota: "piano gratuito: addestra, a meno di spegnerlo in Admin Console → Privacy" },
   { nome: "NVIDIA", chiave: "NVIDIA_API_KEY", addestra: true, nota: "prova gratuita: può usare domande e risposte per migliorare i suoi prodotti" },
-  { nome: "GitHub Models", chiave: "GITHUB_MODELS_TOKEN", addestra: false, nota: "controlli in GitHub → Settings → Copilot che la condivisione dati sia spenta" },
   { nome: "OpenRouter", chiave: "OPENROUTER_API_KEY", addestra: true, nota: "modelli gratuiti: domande registrate e usabili per addestrare" },
   { nome: "Cloudflare AI", chiave: "AI", addestra: false, nota: "non addestra" },
 ];
@@ -299,7 +291,7 @@ async function cervelliFidati(env) {
   return cacheFidati.v;
 }
 const fidato = (scelte, c) => typeof scelte[c.nome] === "boolean" ? scelte[c.nome] : !c.addestra;
-const CHIAMA = { Gemini: conGemini, "GitHub Models": conGithub, "Cloudflare AI": conCloudflare };
+const CHIAMA = { Gemini: conGemini, "Cloudflare AI": conCloudflare };
 
 async function pensa(env, sistema, messaggi, formatoJson = false) {
   const scelte = await cervelliFidati(env);
@@ -2003,7 +1995,7 @@ export default {
       }
       if (via === "/api/stato") return json({ servizi: [
         { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "OpenAI", ok: !!env.OPENAI_API_KEY }, { nome: "Mistral", ok: !!env.MISTRAL_API_KEY },
-        { nome: "NVIDIA", ok: !!env.NVIDIA_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN }, { nome: "OpenRouter", ok: !!env.OPENROUTER_API_KEY },
+        { nome: "NVIDIA", ok: !!env.NVIDIA_API_KEY }, { nome: "OpenRouter", ok: !!env.OPENROUTER_API_KEY },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY },
         { nome: "Ricerca web", ok: statoCollegamenti(env).ricerca }, { nome: "Google", ok: statoCollegamenti(env).google }, { nome: "Casa (Shelly)", ok: statoCollegamenti(env).shelly }, { nome: "Telegram", ok: statoCollegamenti(env).telegram }] });
       if (via === "/api/finanze" || (via === "/api/salute" && request.method === "GET") || via === "/api/diario") return alRegista(env, via.slice(4) + url.search);
@@ -2034,7 +2026,7 @@ export default {
           col.google ? google(env, "eventi", { da: new Date().toISOString(), a: new Date(Date.now() + 36 * 3600e3).toISOString() }) : null, quotaVoce(env)]);
         const prossimo = (ev?.eventi || []).find(e => !e.tutto_il_giorno && new Date(e.fine) > new Date()) || (ev?.eventi || [])[0] || null;
         const tutti = env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI, attivi = tutti.filter(m => !(q.esauriti || {})[m]).length;
-        return json({ ...p, prossimo, voce: { usate: q.usate, limite: tutti.length * LIMITE_GIORNO, modelli: attivi, totali: tutti.length, esaurita: !attivi }, sistemi: { ...col, cervello: !!(env.GEMINI_API_KEY || env.GITHUB_MODELS_TOKEN || env.AI) } });
+        return json({ ...p, prossimo, voce: { usate: q.usate, limite: tutti.length * LIMITE_GIORNO, modelli: attivi, totali: tutti.length, esaurita: !attivi }, sistemi: { ...col, cervello: !!(env.GEMINI_API_KEY || env.AI) } });
       }
       if (via === "/api/report") return alRegista(env, "/report", request.method === "POST" ? corpo : null);
       if (via === "/api/report/ora" && request.method === "POST") return alRegista(env, "/report/ora", {});
