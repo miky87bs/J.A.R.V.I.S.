@@ -186,7 +186,11 @@ Aggiungile come **Secret** nello stesso punto:
 | `MISTRAL_API_KEY` | [console.mistral.ai](https://console.mistral.ai) → piano gratuito *Experiment* (serve solo il numero di telefono, niente carta) → API Keys |
 | `OPENAI_API_KEY` | solo con **ChatGPT Pro**, che include crediti API mensili: [platform.openai.com](https://platform.openai.com) → collega l'organizzazione al piano Pro → API keys. Lascia **spento** l'*Auto recharge*: finiti i crediti si ferma, non addebita nulla. Dà anche la voce di riserva quando finisce quella di Google |
 
-Ordine dei cervelli: Groq → Gemini → OpenAI → Mistral → GitHub Models → Cloudflare. Se uno è esaurito passa al successivo.
+| `NVIDIA_API_KEY` | [build.nvidia.com](https://build.nvidia.com) → accedi (programma sviluppatori NVIDIA, gratuito, verifica col telefono) → *Get API Key*. Modelli aperti (Nemotron, DeepSeek…), 40 richieste al minuto |
+| `OPENROUTER_API_KEY` | [openrouter.ai/keys](https://openrouter.ai/keys): usa il «router gratuito», circa 50 richieste al giorno. Riserva di emergenza |
+
+Ordine dei cervelli: Groq → Gemini → OpenAI → Mistral → NVIDIA → GitHub Models → OpenRouter → Cloudflare. Se uno è esaurito passa al successivo.
+Attenzione: con Mistral gratuito e con i modelli gratuiti di OpenRouter i messaggi possono essere usati per addestrare i modelli: niente dati di lavoro.
 
 ### 5. Come ti chiama Jarvis
 Su GitHub apri `wrangler.jsonc`, premi la matita ✏️, scrivi il tuo nome in `"NOME": ""` (e se vuoi cambia `"TITOLO"`),

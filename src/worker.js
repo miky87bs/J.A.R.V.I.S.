@@ -257,6 +257,10 @@ async function conCloudflare(env, sistema, messaggi, formatoJson) {
 const MOTORI_EXTRA = {
   OpenAI: { url: "https://api.openai.com/v1/chat/completions", chiave: "OPENAI_API_KEY", modello: "MODELLO_OPENAI", modelli: ["gpt-5.4-mini", "gpt-5.4-nano"], token: "max_completion_tokens" },
   Mistral: { url: "https://api.mistral.ai/v1/chat/completions", chiave: "MISTRAL_API_KEY", modello: "MODELLO_MISTRAL", modelli: ["mistral-small-latest", "mistral-medium-latest"], token: "max_tokens" },
+  // NVIDIA (build.nvidia.com): modelli aperti gratuiti, 40 richieste al minuto
+  NVIDIA: { url: "https://integrate.api.nvidia.com/v1/chat/completions", chiave: "NVIDIA_API_KEY", modello: "MODELLO_NVIDIA", modelli: ["nvidia/nemotron-3-super-120b-a12b", "deepseek-ai/deepseek-v3.1"], token: "max_tokens" },
+  // OpenRouter: il «router gratuito» sceglie da solo un modello aperto gratuito (circa 50 richieste al giorno)
+  OpenRouter: { url: "https://openrouter.ai/api/v1/chat/completions", chiave: "OPENROUTER_API_KEY", modello: "MODELLO_OPENROUTER", modelli: ["openrouter/free"], token: "max_tokens" },
 };
 async function conCompatibile(env, nome, sistema, messaggi, formatoJson) {
   const m = MOTORI_EXTRA[nome]; if (!env[m.chiave]) return null;
@@ -278,7 +282,8 @@ async function conCompatibile(env, nome, sistema, messaggi, formatoJson) {
 async function pensa(env, sistema, messaggi, formatoJson = false) {
   const r = (await conGroq(env, sistema, messaggi, formatoJson)) || (await conGemini(env, sistema, messaggi, formatoJson))
     || (await conCompatibile(env, "OpenAI", sistema, messaggi, formatoJson)) || (await conCompatibile(env, "Mistral", sistema, messaggi, formatoJson))
-    || (await conGithub(env, sistema, messaggi, formatoJson)) || (await conCloudflare(env, sistema, messaggi, formatoJson));
+    || (await conCompatibile(env, "NVIDIA", sistema, messaggi, formatoJson)) || (await conGithub(env, sistema, messaggi, formatoJson))
+    || (await conCompatibile(env, "OpenRouter", sistema, messaggi, formatoJson)) || (await conCloudflare(env, sistema, messaggi, formatoJson));
   if (!r) await registra(env, "cervello", "nessun motore ha risposto (quote finite o servizi non raggiungibili)");
   return r;
 }
@@ -1804,7 +1809,7 @@ async function daCompletare(env) {
     v("comandi", "Chiave separata per i Comandi Rapidi", env.CHIAVE_COMANDI, "Su Cloudflare aggiunga il segreto CHIAVE_COMANDI (una parola lunga a piacere) e la usi nei comandi rapidi al posto della password."),
     v("sveglia", "Protocollo sveglia provato", sveglia?.t && Date.now() - sveglia.t < 30 * 864e5, "Lanci a mano il comando «Protocollo Sveglia» e risponda «Consenti sempre»."),
     v("proposte", d.proposte ? "Proposte dell'Azienda da decidere" : "Nessuna proposta dell'Azienda in attesa", !d.proposte, d.proposte ? `Ci sono ${d.proposte} proposte in attesa nell'Azienda.` : ""),
-    v("motore", "Un secondo cervello oltre a Gemini", env.OPENAI_API_KEY || env.MISTRAL_API_KEY || env.GROQ_API_KEY, "Con ChatGPT Pro: crediti API inclusi (segreto OPENAI_API_KEY). Gratis: Mistral (segreto MISTRAL_API_KEY).", true),
+    v("motore", "Un secondo cervello oltre a Gemini", env.OPENAI_API_KEY || env.MISTRAL_API_KEY || env.GROQ_API_KEY || env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY, "Gratis: Mistral (MISTRAL_API_KEY), NVIDIA (NVIDIA_API_KEY), OpenRouter (OPENROUTER_API_KEY). Con ChatGPT Pro: OPENAI_API_KEY.", true),
     v("voce", "Voce di riserva quando finisce quella di Google", env.OPENAI_API_KEY, "Con la chiave OpenAI Jarvis continua a parlare con una voce naturale invece di quella del telefono.", true),
     v("salute", "Dati di Apple Salute", d.salute, "Aggiunga al comando della sveglia l'invio di sonno e passi.", true),
     v("casa", "Comandi della casa", d.casa, "Albero di Natale e condizionatori dai Comandi Rapidi (SmartThings).", true),
