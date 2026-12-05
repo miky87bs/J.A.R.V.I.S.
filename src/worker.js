@@ -11,6 +11,7 @@ import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRAT
 import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { RASSEGNA_BASE, scriviRassegna, eOraDellaRassegna } from "./rassegna.js";
 import { SCOMMESSE_BASE, STATI_APERTI, bilancio, testoBilancio, scriviRapporto, testoRapporto, scriviSchedine, testoSchedina, verificaSchedina, controllaEsiti, euro as euroSc } from "./scommesse.js";
+import { FESTE_VUOTE, STATI_REGALO, pulisciPersona, occasioneNatale, riepilogoNatale, testoFeste, contestoFeste, ideeRegalo, promemoriaFeste } from "./feste.js";
 import { CUCINA_VUOTA, ZONE, leggiDieta, carica, scala, testoFrigo, calcolaSpesa, scriviSpesa, spuntaComprati, proponiPiatti, trovaPiatto, ingredientiDaTesto, contestoCucina, pastoDellOra, quanto } from "./cucina.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
@@ -117,6 +118,8 @@ const CUC_PROPONI = /\b(cosa|che cosa|che)\b.{0,15}\b(cucino|preparo|mangio|facc
 const CUC_CONFERMA = /\b(ho|abbiamo) (appena |gi[àa] )?(cucinato|preparato|mangiato)\b|\bconferm\w* (il |la )?(pasto|piatto|ricetta)\b|\bpreparo (il|la) (prim|second|terz)/i;
 const CUC_SPESA = /\b(aggiorna|rifai|ricalcola|compila|prepara|fammi|calcola)\b.{0,15}\blista (della |per la )?spesa\b/i;
 const CUC_DIETA = /\b(la mia )?dieta\b.{0,30}\b(oggi|domani|pranzo|cena|colazione|cosa prevede|cosa dice)\b|\bcosa prevede la dieta\b/i;
+const FE_IDEE = /\b(idee?|consigli\w*|cosa (posso )?regal\w*)\b.{0,25}\bregal\w*\b.{0,10}\b(a|per)\s+([A-ZÀ-Ü][\wàèéìòù']+)|\bcosa (posso )?regalare (a|al|alla)\s+([\wàèéìòù']+)/i;
+const FE_STATO = /\b(regali di natale|a che punto (sono|siamo) (con )?i regali|chi (mi )?manca (da regalare|per i regali)|lista (dei )?regali)\b/i;
 const SC_RAPPORTO = /\b(rapporto|analisi) (delle |sulle )?partite\b|\bmatch analyst\b|\bpartite della settimana\b/i;
 const SC_SCHEDINE = /\bschedin[ae]\b|\bbet analyst\b/i;
 const SC_BILANCIO = /\b(bilancio|saldo|quanto ho (vinto|perso|giocato))\b.{0,25}\b(scommess|schedin|giocat)|\b(scommess|schedin)\w*.{0,20}\b(bilancio|saldo)\b/i;
@@ -814,6 +817,9 @@ async function contestoVita(db, con, q) {
   if (vuole.diario) { const t = testoDiario((await db.get("diario")) || [], 7, false); if (t) parti.push(t); }
   const casa = /^life-(nutrizionista|capo)/.test(ruolo) || /^casa-/.test(ruolo)
     || /\b(frigo|dieta|spesa|cucin|ricett|pranzo|cena|colazione|piatt|mangi)/i.test(q);
+  if (/^feste-/.test(ruolo) || /\b(regal|natale|natalizi|compleann|albero|addobb|festa|feste|arredament)/i.test(q)) {
+    const f = await db.get("feste"); parti.push(contestoFeste({ ...FESTE_VUOTE(), ...(f || {}) }, adesso()));
+  }
   if (/^scommesse-/.test(ruolo) || /\b(scommess|schedin|pronostic|partit[ae] della settimana|bet)/i.test(q)) {
     const s = (await db.get("scommesse")) || {}, rp = s.rapporti?.[0];
     if (rp) parti.push("ULTIMO RAPPORTO DEL MATCH ANALYST:\n" + testoRapporto(rp).slice(0, 3000));
@@ -990,6 +996,11 @@ export class Regista {
     if (scs.conf.attivo && eOraDellaRassegna({ attivo: true, giorno: scs.conf.giorno, ora: scs.conf.ora, ultimo: scs.ultimoRapporto }, adesso())) {
       await this.scommesseModifica(s => { s.ultimoRapporto = adesso().data; }); await this.faiRapportoScommesse();
     } else await this.controllaScommesse().catch(e => console.log("scommesse", e.message));
+    if (adesso().hhmm >= "09:00" && adesso().hhmm < "21:00") {     // feste: promemoria di compleanni e regali di Natale
+      const f = (await this.db.get("feste")) || null;
+      if (f?.persone?.length) { const r = await (await this.fetch(new Request("https://regista/feste/promemoria", { method: "POST", body: "{}" }))).json().catch(() => ({ avvisi: [] }));
+        for (const a of r.avvisi || []) await this.avvisa(a, "feste"); }
+    }
     const env = this.env, db = this.db, k = kit(), ora = adesso();
     const lavori = await this.inFilaMem(async () => {
       const a = { ...AGENDA_VUOTA(), ...((await db.get("agenda")) || {}) }, out = { promemoria: [], briefing: [], sentinelle: [], ricorrenti: [] };
@@ -1096,6 +1107,27 @@ export class Regista {
       await db.put("rassegnaConf", c); return json({ conf: c });
     }
     if (via === "/rassegna/genera") return json(await this.faiRassegna());
+    if (via.startsWith("/feste")) return this.inFilaMem(async () => {
+      const f = { ...FESTE_VUOTE(), ...((await db.get("feste")) || {}) }, k = kit(), o = adesso();
+      if (via === "/feste") return json({ feste: f, natale: riepilogoNatale(f, o), occasione: occasioneNatale(o) });
+      if (via === "/feste/persona") {
+        if (corpo.elimina) { f.persone = f.persone.filter(p => p.id !== corpo.id); f.regali = f.regali.filter(r => r.persona !== corpo.id); }
+        else { const v = f.persone.find(p => p.id === corpo.id), p = pulisciPersona(corpo.persona || {}, k, v || {}); if (!p.nome) return json({ errore: "Serve almeno il nome." }, 400);
+          if (v) Object.assign(v, p); else f.persone.push(p); f.persone = f.persone.slice(0, 80); }
+        await db.put("feste", f); return json({ feste: f, natale: riepilogoNatale(f, o) });
+      }
+      if (via === "/feste/regalo") {
+        if (corpo.elimina) f.regali = f.regali.filter(r => r.id !== corpo.id);
+        else { const v = f.regali.find(r => r.id === corpo.id), g = corpo.regalo || {};
+          if (v) { if (STATI_REGALO.includes(g.stato)) v.stato = g.stato; if (g.prezzo !== undefined) { const n = Number(g.prezzo); v.prezzo = isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : v.prezzo; } if (g.idea) v.idea = pulisci(g.idea, 120); v.aggiornato = o.data; }
+          else { if (!f.persone.some(p => p.id === g.persona) || !g.idea) return json({ errore: "Serve la persona e l'idea." }, 400);
+            const n = Number(g.prezzo); f.regali.push({ id: idNuovo(), persona: g.persona, occasione: pulisci(g.occasione || occasioneNatale(o), 40), idea: pulisci(g.idea, 120), prezzo: isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null,
+              dove: pulisci(g.dove || "", 100), stato: STATI_REGALO.includes(g.stato) ? g.stato : "idea", aggiornato: o.data }); f.regali = f.regali.slice(-300); } }
+        await db.put("feste", f); return json({ feste: f, natale: riepilogoNatale(f, o) });
+      }
+      if (via === "/feste/promemoria") { const a = promemoriaFeste(f, o); await db.put("feste", f); return json({ avvisi: a }); }
+      return json({ errore: "Percorso sconosciuto." }, 404);
+    });
     if (via === "/scommesse") { const s = await this.scommesseLeggi(), o = adesso();
       return json({ conf: s.conf, rapporti: s.rapporti.slice(0, 3), schedine: s.schedine.slice(0, 60), mese: bilancio(s, o.data.slice(0, 8) + "01"), totale: bilancio(s), testo: testoBilancio(s, o) }); }
     if (via === "/scommesse/conf") return json(await this.scommesseModifica(s => {
@@ -1493,6 +1525,17 @@ async function chat(env, corpo, ctx) {
     // ---- diario
     const prot = await protocolli(env), scelto = trovaProtocollo(prot.lista, testo);
     if (scelto) return rispondi(await testoProtocollo(env, scelto), "protocollo", { protocollo: { nome: scelto.id, ...scelto } });
+    // ---- feste e regali
+    if (FE_STATO.test(testo)) { const f = await (await alRegista(env, "/feste")).json(); return rispondi(testoFeste(f.feste, adesso()), "feste"); }
+    const mi = testo.match(FE_IDEE);
+    if (mi) {
+      const f = (await (await alRegista(env, "/feste")).json()).feste, nome = (mi[4] || mi[7] || "").toLowerCase();
+      const p = f.persone.find(x => x.nome.toLowerCase().split(" ")[0] === nome || x.relazione.toLowerCase() === nome || x.nome.toLowerCase() === nome);
+      if (p) { const r = await ideeRegalo(env, f, p, /compleann/i.test(testo) ? "Compleanno" : occasioneNatale(adesso()), kit(), testo);
+        if (r.errore) return rispondi(r.errore, "feste");
+        return rispondi(`Idee per ${p.nome}:\n` + r.idee.map((x, i) => `${i + 1}. ${x.idea}${x.prezzo ? ` (circa ${x.prezzo} €)` : ""} — ${x.perche}${x.dove ? ` Dove: ${x.dove}.` : ""}`).join("\n") + "\nLe salvo nella stanza Feste se me lo chiede o con un tocco su «Salva».", "feste",
+          { parlato: `Per ${p.nome} penserei a: ` + r.idee.map(x => x.idea).join("; oppure ") + "." }); }
+    }
     // ---- scommesse
     if (SC_BILANCIO.test(testo)) return rispondi((await (await alRegista(env, "/scommesse")).json()).testo, "scommesse");
     if (SC_RAPPORTO.test(testo) || (SC_SCHEDINE.test(testo) && /\b(nuov|prepara|fammi|genera|rifai)/i.test(testo))) {
@@ -2193,6 +2236,13 @@ export default {
         return json({ bot: me.username, codice, link: `https://t.me/${me.username}?start=${codice}` });
       }
       if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
+      if (["/api/feste", "/api/feste/persona", "/api/feste/regalo"].includes(via)) return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
+      if (via === "/api/feste/idee" && request.method === "POST") {
+        const f = (await (await alRegista(env, "/feste")).json()).feste, p = f.persone.find(x => x.id === corpo.persona);
+        if (!p) return json({ errore: "Persona non trovata." }, 404);
+        const r = await ideeRegalo(env, f, p, pulisci(corpo.occasione || occasioneNatale(adesso()), 40), kit(), pulisci(corpo.richiesta || "", 300));
+        return json(r, r.errore ? 400 : 200);
+      }
       if (["/api/scommesse", "/api/scommesse/conf", "/api/scommesse/genera", "/api/scommesse/esiti", "/api/scommesse/schedina"].includes(via)) return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
       if (via.startsWith("/api/cucina")) {
         const file = () => { const mime = /^image\/(jpeg|png|webp|heic)$|^application\/pdf$/.test(corpo.tipo || "") ? corpo.tipo : null, dati = String(corpo.dati || "");

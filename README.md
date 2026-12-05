@@ -128,6 +128,14 @@ Il tasto **Cucina** apre la stanza con il **frigo virtuale** (freezer, frigo con
 - A voce o su Telegram: «cosa c'è in frigo?», «cosa cucino per cena?», «aggiorna la lista della spesa», `/frigo`, `/cucino`.
 - Il **Team Casa** (Martina, Gino agente spesa, Chiara chef) arriva come proposta nell'Azienda: vede dieta, frigo e lista e si coordina con Nina, la nutrizionista del Life team.
 
+## Feste e compleanni (Team Feste)
+
+Tasto **Feste**: conto alla rovescia per Natale, elenco delle persone (chi è, gusti, budget, compleanno) e i loro regali con lo stato
+(idea → scelto → comprato → incartato → consegnato). «💡 Idee regalo» chiede a Viola tre idee su misura. Jarvis avvisa 14 e 3 giorni prima
+di un compleanno senza regalo comprato, il giorno stesso, e i sabati di dicembre di chi è ancora senza regalo di Natale.
+In chat: «idee regalo per Laura», «a che punto sono i regali di Natale?». Il **Team Feste** (Noemi, Stella arredamento, Pino albero, Viola regali)
+arriva come proposta nell'Azienda.
+
 ## Scommesse (Team Scommesse)
 
 Tasto **Scommesse**. Ogni lunedì alle 10 (giorno, ora e campionati nelle impostazioni) il **match analyst** cerca sul web le partite della settimana

@@ -259,6 +259,15 @@ textarea.campo{min-height:90px;resize:vertical}
 .voce-spesa{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:6px;min-height:40px;border-bottom:1px solid rgba(46,168,255,.12)}
 .voce-spesa.fatta span{text-decoration:line-through;opacity:.55}
 .tag-auto{font:600 10px Orbitron,sans-serif;letter-spacing:.12em;color:var(--ok);border:1px solid rgba(53,242,160,.4);border-radius:999px;padding:2px 7px}
+/* ---- Feste */
+.natale-banner{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center;border:1px solid rgba(53,242,160,.4);border-radius:14px;padding:14px;background:radial-gradient(circle at 10% 50%,rgba(255,90,90,.12),transparent 60%),linear-gradient(135deg,rgba(53,242,160,.08),rgba(255,209,102,.06))}
+.natale-banner .giorni{font:700 38px Orbitron,sans-serif;color:var(--oro);text-shadow:0 0 14px rgba(255,209,102,.5);line-height:1;text-align:center}
+.natale-banner .giorni small{display:block;font:600 10px Orbitron,sans-serif;letter-spacing:.2em;color:var(--ink);margin-top:4px}
+.persona-fe{border:1px solid rgba(46,168,255,.3);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.persona-fe header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.persona-fe h4{margin:0;font:600 18px Rajdhani,sans-serif}
+.regalo-fe{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;border-top:1px solid rgba(46,168,255,.12);padding-top:6px}
+.regalo-fe select{min-height:36px}
 /* ---- Scommesse */
 .schedina{border:1px solid rgba(46,168,255,.35);border-radius:4px 14px 4px 14px;padding:12px;display:grid;gap:8px;background:linear-gradient(135deg,rgba(46,168,255,.07),transparent)}
 .schedina header{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
@@ -277,7 +286,7 @@ textarea.campo{min-height:90px;resize:vertical}
 <div class="hud">
   <header>
     <div><h1>J.A.R.V.I.S.</h1><p id="greet">Buonasera.</p></div>
-    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCucina">Cucina</button><button type="button" id="apriScommesse">Scommesse</button><button type="button" id="apriCollegamenti">Collegamenti<span class="badge" id="badgeColl" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
+    <nav><button type="button" id="apriAzienda" class="pieno">Azienda<span class="badge" id="badge" hidden></span></button><button type="button" id="apriAgenda">Agenda</button><button type="button" id="apriFinanze">Finanze</button><button type="button" id="apriCucina">Cucina</button><button type="button" id="apriScommesse">Scommesse</button><button type="button" id="apriFeste">Feste</button><button type="button" id="apriCollegamenti">Collegamenti<span class="badge" id="badgeColl" hidden></span></button><button type="button" id="apriVoce">Voce</button><button type="button" id="apriMemoria">Memoria</button><button type="button" id="apriAppunti">Appunti</button></nav>
   </header>
   <div id="striscia" aria-label="Riepilogo"></div>
   <aside id="sx">
@@ -505,6 +514,24 @@ textarea.campo{min-height:90px;resize:vertical}
             <label>Conferma il giorno prima alle<input class="campo" type="time" id="scOraConf" style="width:auto"></label></div>
           <p class="vuoto">Superato il limite di perdita del mese, il bet analyst smette di proporre schedine fino al mese dopo.</p>
           <div class="fila"><button type="button" id="scSalva">Salva</button></div></div></section>
+    </div>
+  </div>
+</div>
+
+<div class="velo" id="feste" role="dialog" aria-modal="true" aria-labelledby="feT">
+  <div class="scheda" style="max-width:960px">
+    <div class="testa"><div><h2 id="feT">FESTE E COMPLEANNI</h2><p>Le persone a cui fare un regalo, con gusti, budget e compleanno; le idee dell'agente regali e lo stato di ogni regalo. Jarvis la avvisa prima dei compleanni e, a dicembre, di chi è ancora senza regalo. Per casa e albero parli con il Team Feste in Azienda.</p></div><button type="button" data-chiudi>Chiudi</button></div>
+    <div style="display:grid;gap:14px">
+      <div class="natale-banner"><div class="giorni"><span id="feGiorni">–</span><small>A NATALE</small></div><div id="feNatale"></div></div>
+      <p class="avviso" id="feInfo" aria-live="polite"></p>
+      <section class="panel"><h2>Persone e regali</h2><div id="fePersone" style="display:grid;gap:10px"></div></section>
+      <section class="panel"><h2 id="feFormT">Aggiungi una persona</h2>
+        <form id="feForm" style="display:grid;gap:8px">
+          <div class="fila"><input class="campo" id="feNome" maxlength="60" placeholder="Nome" required style="flex:1 1 160px" aria-label="Nome"><input class="campo" id="feRel" maxlength="40" placeholder="Chi è (mamma, amico, collega…)" style="flex:1 1 160px" aria-label="Relazione"></div>
+          <div class="fila"><label>Compleanno<input class="campo" id="feCompl" type="date" style="width:auto"></label><label>Budget (€)<input class="campo" id="feBudget" type="number" min="0" step="5" inputmode="decimal" style="width:110px"></label></div>
+          <textarea class="campo" id="feGusti" maxlength="500" rows="2" placeholder="Gusti e interessi: hobby, sport, cosa ama, cosa ha già, taglie…" aria-label="Gusti"></textarea>
+          <div class="fila"><button type="submit" class="pieno" id="feSalva">Salva</button><button type="button" id="feAnnulla" hidden>Annulla</button></div>
+        </form></section>
     </div>
   </div>
 </div>
@@ -1614,6 +1641,49 @@ $('cuAggiungi').onsubmit = async ev => { ev.preventDefault(); const nome = $('cu
 $('cuListaF').onsubmit = async ev => { ev.preventDefault(); const t = $('cuListaT').value.trim(); if (!t) return;
   try { CU.spesa = (await api('liste', { op: { azione: 'aggiungi', lista: 'spesa', voci: [t] } })).liste.spesa || []; $('cuListaT').value = ''; disegnaCucina(); } catch(e) { $('cuInfo').textContent = e.message; } };
 $('apriCucina').onclick = () => { apri('cucina'); $('cuInfo').textContent = ''; caricaCucina(); };
+
+// ------------------------------------------------------------------------------------------ Feste ---
+let FE = null, FE_MOD = null;
+const STATI_REG = ['idea', 'scelto', 'comprato', 'incartato', 'consegnato'];
+function disegnaFeste(){
+  const n = FE.natale; $('feGiorni').textContent = n.giorni;
+  $('feNatale').textContent = n.persone ? `${n.occasione}: regali comprati ${n.comprati} su ${n.persone}. Spesi ${n.speso.toFixed(2).replace('.', ',')} € su ${n.previsto.toFixed(2).replace('.', ',')} € previsti.` + (n.senzaRegalo.length ? ' Ancora senza regalo: ' + n.senzaRegalo.join(', ') + '.' : ' Tutti sistemati! 🎄') : 'Aggiunga le persone a cui fare un regalo: qui sotto.';
+  const box = $('fePersone'); box.replaceChildren();
+  if (!FE.feste.persone.length) box.innerHTML = '<p class="vuoto">Nessuna persona ancora.</p>';
+  FE.feste.persone.forEach(p => { const d = document.createElement('div'); d.className = 'persona-fe';
+    const h = document.createElement('header'); const h4 = document.createElement('h4'); h4.textContent = p.nome + (p.relazione ? ' · ' + p.relazione : '');
+    const meta = document.createElement('span'); meta.className = 'vuoto'; meta.textContent = [p.compleanno ? '🎂 ' + p.compleanno.slice(3) + '/' + p.compleanno.slice(0, 2) : '', p.budget ? '💶 ' + p.budget + ' €' : ''].filter(Boolean).join(' · '); h.append(h4, meta); d.append(h);
+    if (p.gusti){ const g = document.createElement('p'); g.className = 'vuoto'; g.style.margin = 0; g.textContent = p.gusti; d.append(g); }
+    FE.feste.regali.filter(r => r.persona === p.id).slice(-4).forEach(r => { const row = document.createElement('div'); row.className = 'regalo-fe';
+      const t = document.createElement('span'); t.textContent = '🎁 ' + r.idea + (r.prezzo ? ' · ' + r.prezzo + ' €' : '') + ' · ' + r.occasione;
+      const s = document.createElement('select'); s.className = 'campo'; s.setAttribute('aria-label', 'Stato del regalo'); STATI_REG.forEach(x => { const o = document.createElement('option'); o.value = x; o.textContent = x; s.append(o); }); s.value = r.stato;
+      s.onchange = async () => { try { FE = { ...FE, ...(await api('feste/regalo', { id: r.id, regalo: { stato: s.value } })) }; disegnaFeste(); } catch(e) { $('feInfo').textContent = e.message; } };
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Togli il regalo'); x.onclick = async () => { FE = { ...FE, ...(await api('feste/regalo', { id: r.id, elimina: true })) }; disegnaFeste(); };
+      row.append(t, s, x); d.append(row); });
+    const az = document.createElement('div'); az.className = 'fila';
+    const idee = document.createElement('button'); idee.type = 'button'; idee.className = 'pieno'; idee.textContent = '💡 Idee regalo';
+    const box2 = document.createElement('div'); box2.style.cssText = 'display:grid;gap:6px';
+    idee.onclick = async () => { idee.disabled = true; box2.textContent = 'Viola ci sta pensando…';
+      try { const r = await api('feste/idee', { persona: p.id }); box2.replaceChildren();
+        r.idee.forEach(i => { const row = document.createElement('div'); row.className = 'regalo-fe'; const t = document.createElement('span'); t.textContent = '💡 ' + i.idea + (i.prezzo ? ' · circa ' + i.prezzo + ' €' : '') + ' — ' + i.perche + (i.dove ? ' (' + i.dove + ')' : '');
+          const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Salva'; b.onclick = async () => { FE = { ...FE, ...(await api('feste/regalo', { regalo: { persona: p.id, idea: i.idea, prezzo: i.prezzo, dove: i.dove, occasione: FE.occasione } })) }; disegnaFeste(); };
+          row.append(t, b, document.createElement('span')); box2.append(row); });
+      } catch(e) { box2.textContent = e.message; } idee.disabled = false; };
+    const mano = document.createElement('button'); mano.type = 'button'; mano.textContent = '+ Regalo';
+    mano.onclick = async () => { const idea = prompt('Che regalo per ' + p.nome + '?'); if (!idea) return; FE = { ...FE, ...(await api('feste/regalo', { regalo: { persona: p.id, idea, stato: 'scelto', occasione: FE.occasione } })) }; disegnaFeste(); };
+    const mod = document.createElement('button'); mod.type = 'button'; mod.textContent = 'Modifica'; mod.onclick = () => modificaPersona(p);
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'rosso'; del.textContent = 'Togli'; del.onclick = () => conferma(del, async () => { FE = { ...FE, ...(await api('feste/persona', { id: p.id, elimina: true })) }; disegnaFeste(); });
+    az.append(idee, mano, mod, del); d.append(az, box2); box.append(d); });
+}
+function modificaPersona(p){ FE_MOD = p.id; $('feFormT').textContent = 'Modifica ' + p.nome; $('feNome').value = p.nome; $('feRel').value = p.relazione; $('feGusti').value = p.gusti; $('feBudget').value = p.budget ?? '';
+  $('feCompl').value = p.compleanno ? new Date().getFullYear() + '-' + p.compleanno : ''; $('feAnnulla').hidden = false; $('feForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+function azzeraFormFeste(){ FE_MOD = null; $('feForm').reset(); $('feFormT').textContent = 'Aggiungi una persona'; $('feAnnulla').hidden = true; }
+$('feAnnulla').onclick = azzeraFormFeste;
+$('feForm').onsubmit = async ev => { ev.preventDefault();
+  try { FE = { ...FE, ...(await api('feste/persona', { id: FE_MOD, persona: { nome: $('feNome').value, relazione: $('feRel').value, gusti: $('feGusti').value, budget: $('feBudget').value === '' ? null : Number($('feBudget').value), compleanno: $('feCompl').value || null } })) };
+    azzeraFormFeste(); disegnaFeste(); } catch(e) { $('feInfo').textContent = e.message; } };
+async function caricaFeste(){ try { FE = await api('feste'); disegnaFeste(); } catch(e) { $('feInfo').textContent = e.message; } }
+$('apriFeste').onclick = () => { apri('feste'); $('feInfo').textContent = ''; caricaFeste(); };
 
 // ------------------------------------------------------------------------------------- Scommesse ---
 let SCO = null;
