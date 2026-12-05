@@ -10,7 +10,7 @@ Al suo interno c'è l'**Azienda**: una torre a più piani con una squadra di age
 - **Nucleo animato** stile film che cambia colore quando ascolta, pensa e parla.
 - **Chat e voce**: scrivi, oppure premi *Parla*. Con *Ascolto* attivo basta dire «Jarvis…» seguito dalla domanda
   (microfono: Chrome, Edge o Safari).
-- **Cervello a più motori, tutti gratuiti**: prova Groq, poi Gemini, poi GitHub Models, poi l'intelligenza artificiale di Cloudflare.
+- **Cervello a più motori, tutti gratuiti**: prova Gemini, poi gli altri cervelli configurati, infine l'intelligenza artificiale di Cloudflare.
 - **Appunti**: «Appunta: chiamare il commercialista» e poi «Cosa ho scritto sul commercialista?».
 - **Protetto da password**: solo tu puoi usarlo, anche se il sito è su internet.
 
@@ -180,7 +180,6 @@ Aggiungile come **Secret** nello stesso punto:
 
 | Nome | Dove si prende |
 |---|---|
-| `GROQ_API_KEY` | [console.groq.com/keys](https://console.groq.com/keys) |
 | `GEMINI_API_KEY` | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | `GITHUB_MODELS_TOKEN` | GitHub → Settings → Developer settings → Fine-grained tokens, con il solo permesso **Models: Read** |
 | `MISTRAL_API_KEY` | [console.mistral.ai](https://console.mistral.ai) → piano gratuito *Experiment* (serve solo il numero di telefono, niente carta) → API Keys |
@@ -189,11 +188,11 @@ Aggiungile come **Secret** nello stesso punto:
 | `NVIDIA_API_KEY` | [build.nvidia.com](https://build.nvidia.com) → accedi (programma sviluppatori NVIDIA, gratuito, verifica col telefono) → *Get API Key*. Modelli aperti (Nemotron, DeepSeek…), 40 richieste al minuto |
 | `OPENROUTER_API_KEY` | [openrouter.ai/keys](https://openrouter.ai/keys): usa il «router gratuito», circa 50 richieste al giorno. Riserva di emergenza |
 
-Ordine dei cervelli: Groq → Gemini → OpenAI → Mistral → NVIDIA → GitHub Models → OpenRouter → Cloudflare. Se uno è esaurito passa al successivo.
+Ordine dei cervelli: Gemini → OpenAI → Mistral → NVIDIA → GitHub Models → OpenRouter → Cloudflare. Se uno è esaurito passa al successivo.
 **Privacy dei cervelli.** Jarvis manda ai cervelli anche ciò che sa di te (memoria, agenda, finanze, salute, diario).
 Mistral gratuito, NVIDIA e i modelli gratuiti di OpenRouter possono usare i dati per addestrare i modelli: per questo
 sono **esclusi finché non li spunti** in Collegamenti → Cervelli. Per Mistral puoi prima spegnere l'addestramento
-(console.mistral.ai → Admin Console → Privacy) e poi spuntarlo. Groq, Gemini (in Europa), OpenAI, GitHub Models e
+(console.mistral.ai → Admin Console → Privacy) e poi spuntarlo. Gemini (in Europa), OpenAI, GitHub Models e
 Cloudflare non addestrano sui tuoi dati. In ogni caso: niente dati di lavoro riservati in Jarvis.
 
 ### 5. Come ti chiama Jarvis
@@ -206,7 +205,7 @@ sostituire i file indicati.
 
 ## Limiti del piano gratuito
 - Cloudflare AI: 10.000 "neuroni" al giorno (alcune decine di risposte). Un incarico dell'Azienda usa da 5 a 20
-  chiamate al cervello: per l'Azienda **le chiavi gratuite di Groq e Gemini sono praticamente indispensabili**.
+  chiamate al cervello: per l'Azienda **la chiave gratuita di Gemini è praticamente indispensabile, meglio se affiancata da Mistral**.
 - Memoria KV: 1.000 scritture al giorno, più che sufficienti per appunti e agenti.
 
 ## Come è fatto

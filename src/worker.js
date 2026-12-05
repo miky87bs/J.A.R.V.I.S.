@@ -1,5 +1,5 @@
 // J.A.R.V.I.S. su Cloudflare – il cervello.
-// Riceve le domande dalla pagina, sceglie il motore gratuito disponibile (Groq → Gemini → GitHub Models → Workers AI),
+// Riceve le domande dalla pagina, sceglie il motore gratuito disponibile (Gemini → OpenAI → Mistral → NVIDIA → GitHub Models → OpenRouter → Workers AI),
 // conserva appunti, organigramma, conoscenze e progetti dell'Azienda nel database KV di Cloudflare
 // e porta avanti gli incarichi un passo alla volta (riunione, lavoro, domande al titolare, relazione).
 // Idee di partenza: progetto "jarvis-base" di Andrea Buzzatti (licenza MIT).
@@ -12,8 +12,6 @@ import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
 
-const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODELLI = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"];
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 const GEMINI_MODELLI = ["gemini-flash-latest", "gemini-flash-lite-latest"];
 const GITHUB_URL = "https://models.github.ai/inference/chat/completions";
@@ -181,22 +179,6 @@ function personalita(env, agente) {
     "Posta e calendario sono in sola lettura (puoi solo aggiungere eventi dopo conferma): non cancelli, archivi o modifichi mai nulla. " + REGOLA_VERITA + REGOLE_VOCE;
 }
 
-async function conGroq(env, sistema, messaggi, formatoJson) {
-  if (!env.GROQ_API_KEY) return null;
-  for (const modello of GROQ_MODELLI) {
-    try {
-      const corpo = { model: modello, max_completion_tokens: formatoJson ? 2500 : 900, messages: [{ role: "system", content: sistema }, ...messaggi] };
-      if (formatoJson) corpo.response_format = { type: "json_object" };
-      const r = await fetch(GROQ_URL, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + env.GROQ_API_KEY }, body: JSON.stringify(corpo) });
-      if (!r.ok) { console.log("Groq", modello, r.status); continue; }
-      const d = await r.json();
-      const testo = (d.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      if (testo) return { testo, motore: "Groq · " + modello };
-    } catch (e) { console.log("Groq errore", e.message); }
-  }
-  return null;
-}
-
 async function conGemini(env, sistema, messaggi, formatoJson) {
   if (!env.GEMINI_API_KEY) return null;
   const contenuti = messaggi.map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
@@ -282,7 +264,7 @@ async function conCompatibile(env, nome, sistema, messaggi, formatoJson) {
 // Prova ogni cervello con una domanda minima (tutti insieme: sono servizi diversi). Serve a verificare le chiavi.
 async function provaCervelli(env) {
   const domanda = [{ role: "user", content: "Rispondi solo con la parola: pronto" }], sistema = "Sei un controllo di funzionamento.";
-  const prove = [["Groq", "GROQ_API_KEY", () => conGroq(env, sistema, domanda)], ["Gemini", "GEMINI_API_KEY", () => conGemini(env, sistema, domanda)],
+  const prove = [["Gemini", "GEMINI_API_KEY", () => conGemini(env, sistema, domanda)],
     ...Object.entries(MOTORI_EXTRA).map(([n, m]) => [n, m.chiave, () => conCompatibile(env, n, sistema, domanda)]),
     ["GitHub Models", "GITHUB_MODELS_TOKEN", () => conGithub(env, sistema, domanda)], ["Cloudflare AI", "AI", () => conCloudflare(env, sistema, domanda)]];
   return Promise.all(prove.map(async ([nome, chiave, f]) => {
@@ -300,7 +282,6 @@ async function provaCervelli(env) {
 // I servizi gratuiti che possono usare i dati per addestrare i modelli restano esclusi finché il titolare non li abilita
 // (per Mistral: dopo aver spento l'addestramento in Admin Console → Privacy). Scelte salvate in KV «cervelliFidati».
 const CERVELLI = [
-  { nome: "Groq", chiave: "GROQ_API_KEY", addestra: false, nota: "non conserva e non addestra" },
   { nome: "Gemini", chiave: "GEMINI_API_KEY", addestra: false, nota: "in Europa valgono le regole a pagamento: non usa i dati per migliorare i prodotti" },
   { nome: "OpenAI", chiave: "OPENAI_API_KEY", addestra: false, nota: "le API non addestrano per impostazione" },
   { nome: "Mistral", chiave: "MISTRAL_API_KEY", addestra: true, nota: "piano gratuito: addestra, a meno di spegnerlo in Admin Console → Privacy" },
@@ -315,7 +296,7 @@ async function cervelliFidati(env) {
   return cacheFidati.v;
 }
 const fidato = (scelte, c) => typeof scelte[c.nome] === "boolean" ? scelte[c.nome] : !c.addestra;
-const CHIAMA = { Groq: conGroq, Gemini: conGemini, "GitHub Models": conGithub, "Cloudflare AI": conCloudflare };
+const CHIAMA = { Gemini: conGemini, "GitHub Models": conGithub, "Cloudflare AI": conCloudflare };
 
 async function pensa(env, sistema, messaggi, formatoJson = false) {
   const scelte = await cervelliFidati(env);
@@ -1849,7 +1830,7 @@ async function daCompletare(env) {
     v("comandi", "Chiave separata per i Comandi Rapidi", env.CHIAVE_COMANDI, "Su Cloudflare aggiunga il segreto CHIAVE_COMANDI (una parola lunga a piacere) e la usi nei comandi rapidi al posto della password."),
     v("sveglia", "Protocollo sveglia provato", sveglia?.t && Date.now() - sveglia.t < 30 * 864e5, "Lanci a mano il comando «Protocollo Sveglia» e risponda «Consenti sempre»."),
     v("proposte", d.proposte ? "Proposte dell'Azienda da decidere" : "Nessuna proposta dell'Azienda in attesa", !d.proposte, d.proposte ? `Ci sono ${d.proposte} proposte in attesa nell'Azienda.` : ""),
-    v("motore", "Un secondo cervello oltre a Gemini", env.OPENAI_API_KEY || env.MISTRAL_API_KEY || env.GROQ_API_KEY || env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY, "Gratis: Mistral (MISTRAL_API_KEY), NVIDIA (NVIDIA_API_KEY), OpenRouter (OPENROUTER_API_KEY). Con ChatGPT Pro: OPENAI_API_KEY.", true),
+    v("motore", "Un secondo cervello oltre a Gemini", env.OPENAI_API_KEY || env.MISTRAL_API_KEY || env.NVIDIA_API_KEY || env.OPENROUTER_API_KEY, "Gratis: Mistral (MISTRAL_API_KEY), NVIDIA (NVIDIA_API_KEY), OpenRouter (OPENROUTER_API_KEY). Con ChatGPT Pro: OPENAI_API_KEY.", true),
     v("voce", "Voce di riserva quando finisce quella di Google", env.OPENAI_API_KEY, "Con la chiave OpenAI Jarvis continua a parlare con una voce naturale invece di quella del telefono.", true),
     v("salute", "Dati di Apple Salute", d.salute, "Aggiunga al comando della sveglia l'invio di sonno e passi.", true),
     v("casa", "Comandi della casa", d.casa, "Albero di Natale e condizionatori dai Comandi Rapidi (SmartThings).", true),
@@ -1953,7 +1934,7 @@ export default {
         return json({ cervelli: CERVELLI.map(c => ({ nome: c.nome, configurato: !!env[c.chiave], addestra: c.addestra, fidato: fidato(s, c), nota: c.nota })) });
       }
       if (via === "/api/stato") return json({ servizi: [
-        { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "OpenAI", ok: !!env.OPENAI_API_KEY }, { nome: "Mistral", ok: !!env.MISTRAL_API_KEY },
+        { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "OpenAI", ok: !!env.OPENAI_API_KEY }, { nome: "Mistral", ok: !!env.MISTRAL_API_KEY },
         { nome: "NVIDIA", ok: !!env.NVIDIA_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN }, { nome: "OpenRouter", ok: !!env.OPENROUTER_API_KEY },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY },
         { nome: "Ricerca web", ok: statoCollegamenti(env).ricerca }, { nome: "Google", ok: statoCollegamenti(env).google }, { nome: "Casa (Shelly)", ok: statoCollegamenti(env).shelly }, { nome: "Telegram", ok: statoCollegamenti(env).telegram }] });
@@ -1985,7 +1966,7 @@ export default {
           col.google ? google(env, "eventi", { da: new Date().toISOString(), a: new Date(Date.now() + 36 * 3600e3).toISOString() }) : null, quotaVoce(env)]);
         const prossimo = (ev?.eventi || []).find(e => !e.tutto_il_giorno && new Date(e.fine) > new Date()) || (ev?.eventi || [])[0] || null;
         const tutti = env.MODELLO_VOCE ? [env.MODELLO_VOCE, ...VOCI_MODELLI] : VOCI_MODELLI, attivi = tutti.filter(m => !(q.esauriti || {})[m]).length;
-        return json({ ...p, prossimo, voce: { usate: q.usate, limite: tutti.length * LIMITE_GIORNO, modelli: attivi, totali: tutti.length, esaurita: !attivi }, sistemi: { ...col, cervello: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY || env.GITHUB_MODELS_TOKEN || env.AI) } });
+        return json({ ...p, prossimo, voce: { usate: q.usate, limite: tutti.length * LIMITE_GIORNO, modelli: attivi, totali: tutti.length, esaurita: !attivi }, sistemi: { ...col, cervello: !!(env.GEMINI_API_KEY || env.GITHUB_MODELS_TOKEN || env.AI) } });
       }
       if (via === "/api/report") return alRegista(env, "/report", request.method === "POST" ? corpo : null);
       if (via === "/api/report/ora" && request.method === "POST") return alRegista(env, "/report/ora", {});
