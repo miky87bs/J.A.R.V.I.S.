@@ -55,7 +55,16 @@ export function creaPDF(p, az, titolare) {
   y = PH - 132;
   scrivi(p.relazione?.titolo || p.titolo, 18, "F2", [10, 20, 35], 10);
   titolo("Richiesta del titolare"); scrivi(p.richiesta);
+  if (p.allegati?.length) scrivi("Allegati: " + p.allegati.map(a => a.nome).join(", "), 10, "F3", [70, 80, 95], 4);
   if (p.relazione?.risposta) { titolo("Risposta alla sua domanda"); scrivi(p.relazione.risposta, 12, "F1", [10, 20, 35], 8); }
+  const cop = p.relazione?.copertura;
+  if (cop?.length) {
+    const mancano = cop.filter(x => !x.coperta);
+    scrivi(mancano.length ? `Controllo di Jarvis: coperte ${cop.length - mancano.length} parti su ${cop.length} della richiesta. Senza risposta completa: ${mancano.map(x => x.parte).join("; ")}.`
+      : `Controllo di Jarvis: la risposta copre tutte le ${cop.length} parti della richiesta (${cop.map(x => x.parte).join("; ")}).`, 9, "F3", mancano.length ? [150, 80, 0] : [40, 110, 60], 6);
+  }
+  for (const x of p.approfondimenti || []) { titolo("Approfondimento: " + x.domanda.slice(0, 90)); if (x.domanda.length > 90) scrivi(x.domanda, 10, "F3", [70, 80, 95], 2); scrivi(x.risposta);
+    if (x.fonti?.length) scrivi("Fonti: " + x.fonti.map(f => f.titolo + " " + f.url).join("; "), 9, "F3", [70, 80, 95], 4); }
   titolo("Squadra"); scrivi(p.partecipanti.map(id => { const a = agente(id); return a ? `${a.nome} (${a.ruolo})` : id; }).join(", "));
   if (p.relazione?.sintesi) { titolo("Sintesi di Jarvis"); scrivi(p.relazione.sintesi); }
   for (const k of p.compiti) {

@@ -461,6 +461,23 @@ textarea.campo{min-height:90px;resize:vertical}
     <div style="display:grid;gap:14px">
       <div class="fila" style="justify-content:space-between"><button type="button" id="fiPrima" aria-label="Mese precedente">◀</button><h3 id="fiMese" style="margin:0;font:600 15px Orbitron,sans-serif;letter-spacing:.15em;text-transform:uppercase"></h3><button type="button" id="fiDopo" aria-label="Mese successivo">▶</button></div>
       <div class="kpi"><section class="panel"><h2>Uscite</h2><b id="fiUscite">–</b></section><section class="panel"><h2>Entrate</h2><b id="fiEntrate">–</b></section><section class="panel"><h2>Saldo</h2><b id="fiSaldo">–</b></section></div>
+      <section class="panel"><h2>Entrate e uscite periodiche</h2>
+        <p id="fiPrevisione" class="vuoto" style="margin:0 0 8px"></p><div id="fiPeriodiche"></div>
+        <form id="fiPerTesto" class="fila" style="margin-top:8px"><input class="campo" id="fiPerFrase" maxlength="300" placeholder="Es. stipendio 1.800 € il 27 di ogni mese · affitto 650 € ogni mese il 5 · luce ogni due mesi, importo variabile" style="flex:1 1 300px" aria-label="Nuova voce periodica a parole"><button class="pieno" type="submit">Aggiungi</button></form>
+        <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--c1)">Aggiungi o modifica con il modulo</summary>
+          <form id="fiPerForm" style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:8px">
+            <select class="campo" id="fpTipo" aria-label="Tipo"><option value="uscita">Uscita</option><option value="entrata">Entrata</option></select>
+            <input class="campo" id="fpDesc" maxlength="80" placeholder="Descrizione (es. Affitto)" required aria-label="Descrizione">
+            <input class="campo" id="fpImp" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Importo €" aria-label="Importo in euro">
+            <label class="fila" style="gap:6px;align-items:center"><input type="checkbox" id="fpVar"> importo variabile</label>
+            <select class="campo" id="fpFreq" aria-label="Frequenza"></select>
+            <input class="campo" id="fpGiorno" type="number" min="1" max="31" placeholder="Giorno del mese" aria-label="Giorno del mese">
+            <select class="campo" id="fpCat" aria-label="Categoria"></select>
+            <label style="display:grid;font-size:12px;opacity:.8">Prima scadenza<input class="campo" id="fpDal" type="date"></label>
+            <label style="display:grid;font-size:12px;opacity:.8">Fino al (facoltativo)<input class="campo" id="fpFine" type="date"></label>
+            <div class="fila"><button class="pieno" type="submit" id="fpSalva">Salva</button><button type="button" id="fpAnnulla" hidden>Annulla modifica</button></div>
+          </form></details>
+        <p class="vuoto" style="margin-top:6px">Alla scadenza Jarvis le registra da solo tra i movimenti (🔁); per quelle a importo variabile le ricorda di dirgli la cifra. Il giorno prima la avvisa delle uscite da almeno 100 €.</p></section>
       <section class="panel"><h2>Categorie e budget</h2><div id="fiCategorie"></div>
         <form id="fiBudgetF" class="fila" style="margin-top:8px"><select class="campo" id="fiBudgetCat" style="flex:1 1 200px" aria-label="Categoria"></select><input class="campo" id="fiBudgetImp" type="number" min="0" step="10" inputmode="decimal" placeholder="€ al mese" style="width:130px" aria-label="Budget mensile in euro"><button class="pieno" type="submit">Imposta budget</button></form>
         <p class="vuoto" style="margin-top:6px">Per togliere un budget lo imposti a 0. Jarvis la avvisa all'80% e al superamento.</p></section>
@@ -614,6 +631,7 @@ textarea.campo{min-height:90px;resize:vertical}
         <form id="meNuovo" class="fila" style="margin-bottom:10px"><input class="campo" id="meTesto" maxlength="400" placeholder="Aggiunga qualcosa, es. Sono vegetariano" style="flex:1 1 260px"><button class="pieno" type="submit">Ricorda</button></form>
         <div id="meFatti"></div></section>
       <section class="panel"><h2>Risposte date agli agenti</h2><div id="meConoscenze"></div></section>
+      <section class="panel"><h2>Lezioni per gli agenti</h2><p class="vuoto" style="margin:0 0 6px">Nascono dai suoi giudizi sulle relazioni (👍/👎 con una nota): gli agenti di quell'incarico e Jarvis le rispettano nei lavori successivi.</p><div id="meLezioni"></div></section>
       <section class="panel"><h2>Conversazioni salvate</h2><div id="meChat"></div></section>
       <section class="panel"><h2>Incarichi passati</h2><p class="vuoto" id="mePassati"></p><button type="button" id="meArchivio" style="margin-top:8px">Apri l'archivio</button></section>
     </div>
@@ -1399,13 +1417,52 @@ function mostraProgetto(avviso){
       progetto = (await api('progetti/annulla', {id: p.id})).progetto; mostraProgetto(); }, 'rosso'); }
   else bott('Nuovo incarico', () => { progetto = null; mostraProgetto(); }, 'pieno');
   box.append(fila);
+  if (p.stato === 'completato') box.append(pannelloRelazione(p));
   disegnaDomande(); disegnaVerbale(); aggiornaBadge();
+}
+// Relazione chiusa: giudizio (👍/👎 + nota che diventa lezione per gli agenti) e domande di approfondimento
+function pannelloRelazione(p){
+  const w = document.createElement('div'); w.style.cssText = 'display:grid;gap:10px;margin-top:12px';
+  if (p.relazione && p.relazione.risposta){ const r = document.createElement('div'); r.className = 'panel'; r.style.whiteSpace = 'pre-wrap';
+    const h = document.createElement('h2'); h.textContent = 'Risposta alla sua domanda'; r.append(h, document.createTextNode(p.relazione.risposta)); w.append(r); }
+  const v = document.createElement('form'); v.className = 'panel'; v.style.cssText = 'display:grid;gap:8px';
+  v.innerHTML = '<h2>Com\'è il lavoro?</h2><div class="fila"><button type="button" data-v="1">👍 Ottimo</button><button type="button" data-v="-1">👎 Da migliorare</button><span class="vuoto" data-stato></span></div>' +
+    '<textarea class="campo" maxlength="600" placeholder="Facoltativo: cosa le è piaciuto o cosa non andava (es. troppo generico, prezzi non aggiornati). Diventa una lezione per gli agenti che ci hanno lavorato."></textarea><button class="pieno" type="submit">Salva il giudizio</button>';
+  let scelto = p.voto ? p.voto.valore : 0; const ta = v.querySelector('textarea'); ta.value = p.voto ? p.voto.nota || '' : '';
+  const segna = () => { v.querySelectorAll('[data-v]').forEach(b => b.className = Number(b.dataset.v) === scelto ? 'pieno' : ''); v.querySelector('[data-stato]').textContent = p.voto ? 'Giudizio salvato il ' + p.voto.data : ''; };
+  v.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { scelto = Number(b.dataset.v); segna(); });
+  v.onsubmit = async e => { e.preventDefault(); if (!scelto){ v.querySelector('[data-stato]').textContent = 'Scelga 👍 o 👎.'; return; }
+    try { progetto = (await api('progetti/voto', {id: p.id, voto: scelto, nota: ta.value})).progetto; mostraProgetto(); } catch(err){ v.querySelector('[data-stato]').textContent = err.message; } };
+  segna(); w.append(v);
+  const a = document.createElement('form'); a.className = 'panel'; a.style.cssText = 'display:grid;gap:8px';
+  a.innerHTML = '<h2>Approfondimenti</h2><div data-lista style="display:grid;gap:8px"></div><textarea class="campo" maxlength="1000" placeholder="Chieda qualcosa su questa relazione, es. «e se il budget fosse 500 €?» o «quale dei due hotel è più vicino al centro?»"></textarea><button class="pieno" type="submit">Chiedi a Jarvis</button><p class="avviso"></p>';
+  const lista = a.querySelector('[data-lista]');
+  (p.approfondimenti || []).forEach(x => { const d = document.createElement('div'); d.className = 'voce'; d.style.whiteSpace = 'pre-wrap';
+    const s = document.createElement('small'); s.textContent = x.data + ' · ' + x.domanda; d.append(s, document.createTextNode(x.risposta)); lista.append(d); });
+  if (!(p.approfondimenti || []).length) lista.innerHTML = '<p class="vuoto" style="margin:0">Le risposte vengono aggiunte anche al PDF.</p>';
+  a.onsubmit = async e => { e.preventDefault(); const t = a.querySelector('textarea'), b = a.querySelector('button'), av = a.querySelector('.avviso'); if (!t.value.trim()) return;
+    b.disabled = true; av.textContent = 'Jarvis ci pensa…';
+    try { const d = await api('progetti/approfondisci', {id: p.id, domanda: t.value}); progetto = d.progetto; mostraProgetto(); parla(d.approfondimento.risposta); }
+    catch(err){ av.textContent = err.message; b.disabled = false; } };
+  w.append(a);
+  return w;
 }
 function moduloIncarico(box){
   const f = document.createElement('form'); f.style.display = 'grid'; f.style.gap = '8px';
-  f.innerHTML = '<textarea class="campo" id="nuovoIncarico" maxlength="3000" placeholder="Es. Organizzami 4 giorni a Lisbona a maggio, oppure: preparami un piano per rimettermi in forma."></textarea><button class="pieno" type="submit">Affida a Jarvis</button><p class="avviso"></p>';
+  f.innerHTML = '<textarea class="campo" id="nuovoIncarico" maxlength="3000" placeholder="Es. Organizzami 4 giorni a Lisbona a maggio, oppure: preparami un piano per rimettermi in forma."></textarea>' +
+    '<label style="display:flex;gap:8px;align-items:center;cursor:pointer;color:var(--c1)">📎 <span>Allega foto o PDF (facoltativo, fino a 3: preventivi, offerte, documenti)</span><input type="file" accept="image/*,application/pdf" multiple hidden></label>' +
+    '<p class="vuoto" data-allegati style="margin:0"></p><button class="pieno" type="submit">Affida a Jarvis</button><p class="avviso"></p>';
+  const scelta = f.querySelector('input[type=file]'), elenco = f.querySelector('[data-allegati]');
+  scelta.onchange = () => { const l = [...scelta.files].slice(0, 3); elenco.textContent = l.length ? 'Allegati: ' + l.map(x => x.name).join(', ') + (scelta.files.length > 3 ? ' (solo i primi 3)' : '') : ''; };
   f.onsubmit = async e => { e.preventDefault(); const testo = f.querySelector('textarea').value.trim(); if (!testo) return;
-    try { visto = 0; progetto = (await api('progetti', {richiesta: testo})).progetto; mostraProgetto(); osserva(); } catch(err){ f.querySelector('.avviso').textContent = err.message; } };
+    const bottone = f.querySelector('button[type=submit]'), avv = f.querySelector('.avviso');
+    try {
+      const file = [...scelta.files].slice(0, 3), allegati = [];
+      for (const x of file) { if (x.size > 10e6) throw new Error('«' + x.name + '» è troppo grande: il massimo è 10 MB.');
+        allegati.push({ nome: x.name, tipo: x.type || 'image/jpeg', dati: await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(x); }) }); }
+      bottone.disabled = true; avv.textContent = allegati.length ? 'Leggo gli allegati…' : '';
+      visto = 0; progetto = (await api('progetti', allegati.length ? {richiesta: testo, allegati} : {richiesta: testo})).progetto; mostraProgetto(); osserva();
+    } catch(err){ avv.textContent = err.message; bottone.disabled = false; } };
   box.append(f);
 }
 // Le risposte in corso non si perdono: se le domande aperte sono le stesse il riquadro non viene ridisegnato,
@@ -1469,10 +1526,12 @@ async function apriArchivio(){
       s.innerHTML = '<h3></h3><div class="stati"><span class="pill"></span><span class="pill" style="color:var(--ink);opacity:.7"></span></div><p></p><div class="fila"></div>';
       s.querySelector('h3').textContent = x.titolo; const pl = s.querySelectorAll('.pill'); pl[0].textContent = nome; pl[0].style.color = col; pl[1].textContent = x.creato;
       s.querySelector('p').textContent = 'Richiesta: ' + x.richiesta;
+      if (x.voto) { const pv = document.createElement('span'); pv.className = 'pill'; pv.textContent = x.voto > 0 ? '👍' : '👎'; s.querySelector('.stati').append(pv); }
+      if (x.stato === 'completato' && x.sintesi) { const r = document.createElement('p'); r.className = 'vuoto'; r.style.whiteSpace = 'pre-wrap'; r.textContent = x.sintesi.length >= 700 ? x.sintesi + '…' : x.sintesi; s.querySelector('p').after(r); }
       const fila = s.querySelector('.fila');
       if (x.stato === 'completato'){ const b = document.createElement('button'); b.type = 'button'; b.className = 'pieno'; b.textContent = 'Scarica PDF';
         b.onclick = async () => { b.disabled = true; b.textContent = 'Preparo…'; try { await scaricaPDF(x); } catch(e){ alertino(s, e.message); } b.disabled = false; b.textContent = 'Scarica PDF'; }; fila.append(b); }
-      const ap = document.createElement('button'); ap.type = 'button'; ap.textContent = 'Apri verbale';
+      const ap = document.createElement('button'); ap.type = 'button'; ap.textContent = x.stato === 'completato' ? 'Apri: giudizio e approfondimenti' : 'Apri verbale';
       ap.onclick = async () => { await caricaProgetto(x.id); visto = progetto.seq || 0; chiudi('archivio'); apriAzienda(); osserva(); }; fila.append(ap);
       box.append(s); });
   } catch(e){ box.textContent = e.message; }
@@ -1563,6 +1622,7 @@ async function caricaFinanze(){ try { FI = await api('finanze' + (FI_MESE ? '?me
 function disegnaFinanze(){
   $('fiMese').textContent = new Date(FI.mese + '-15T12:00:00Z').toLocaleDateString('it-IT', {month: 'long', year: 'numeric'});
   $('fiDopo').disabled = FI.mese >= new Date().toISOString().slice(0, 7);
+  disegnaPeriodiche();
   $('fiUscite').textContent = EUR(FI.uscite); $('fiEntrate').textContent = EUR(FI.entrate); $('fiSaldo').textContent = EUR(FI.saldo);
   const cb = $('fiCategorie'); cb.replaceChildren();
   const max = Math.max(1, ...FI.perCategoria.map(c => Math.max(c.totale, c.budget || 0)));
@@ -1576,13 +1636,53 @@ function disegnaFinanze(){
   if (!FI.movimenti.length) mb.innerHTML = '<p class="vuoto">Nessun movimento.</p>';
   FI.movimenti.forEach(m => { const r = document.createElement('div'); r.className = 'mov';
     const d = document.createElement('span'); d.textContent = m.data.slice(8) + '/' + m.data.slice(5, 7);
-    const t = document.createElement('span'); t.textContent = (m.descrizione ? m.descrizione + ' · ' : '') + m.categoria + (m.fonte === 'scontrino' ? ' 🧾' : '');
+    const t = document.createElement('span'); t.textContent = (m.descrizione ? m.descrizione + ' · ' : '') + m.categoria + (m.fonte === 'scontrino' ? ' 🧾' : m.fonte === 'periodica' ? ' 🔁' : '');
     const v = document.createElement('span'); v.className = 'imp' + (m.tipo === 'entrata' ? ' piu' : ''); v.textContent = (m.tipo === 'entrata' ? '+' : '−') + EUR(m.importo);
     const x = document.createElement('button'); x.type = 'button'; x.className = 'rosso'; x.textContent = '✕'; x.setAttribute('aria-label', 'Elimina ' + t.textContent);
     x.onclick = async () => { if (!confirm('Eliminare questo movimento?')) return; await api('finanze/elimina', {mid: m.id}); caricaFinanze(); };
     r.append(d, t, v, x); mb.append(r); });
 }
 $('apriFinanze').onclick = () => { apri('finanze'); FI_MESE = null; caricaFinanze(); };
+// ----- entrate e uscite periodiche
+let FP_MOD = null;
+const NOMI_FREQ = { settimanale: 'ogni settimana', mensile: 'ogni mese', bimestrale: 'ogni 2 mesi', trimestrale: 'ogni 3 mesi', semestrale: 'ogni 6 mesi', annuale: 'ogni anno' };
+const dataBreve = d => d ? d.slice(8) + '/' + d.slice(5, 7) : '';
+function disegnaPeriodiche(){
+  const p = FI.previsione, box = $('fiPeriodiche'); box.replaceChildren();
+  if (!$('fpFreq').options.length) (FI.frequenze || Object.keys(NOMI_FREQ)).forEach(f => $('fpFreq').append(new Option(NOMI_FREQ[f] || f, f)));
+  if (!$('fpFreq').value) $('fpFreq').value = 'mensile';
+  categoriePer();
+  const lista = FI.periodiche || [];
+  $('fiPrevisione').textContent = lista.length ? `In media al mese: entrate fisse ${EUR(p.fisseMensili.entrate)}, uscite fisse ${EUR(p.fisseMensili.uscite)}, margine ${EUR(p.fisseMensili.margine)}. ` +
+    `Questo mese ancora da incassare ${EUR(p.entrateInArrivo)}, da pagare ${EUR(p.uscitePreviste)}: saldo previsto a fine mese ${EUR(p.saldoPrevisto)}.` : 'Nessuna voce periodica: aggiunga stipendio, affitto, mutuo, abbonamenti, bollette.';
+  lista.forEach(r => { const d = document.createElement('div'); d.className = 'mov'; if (!r.attiva) d.style.opacity = '.5';
+    const q = document.createElement('span'); q.textContent = dataBreve(r.prossima);  q.title = 'Prossima scadenza';
+    const t = document.createElement('span'); t.textContent = r.descrizione + ' · ' + (NOMI_FREQ[r.frequenza] || r.frequenza) + (r.frequenza !== 'settimanale' ? ', il ' + r.giorno : '') + ' · ' + r.categoria + (r.fine ? ' · fino al ' + dataBreve(r.fine) + '/' + r.fine.slice(0, 4) : '') + (r.attiva ? '' : ' · sospesa');
+    const v = document.createElement('span'); v.className = 'imp' + (r.tipo === 'entrata' ? ' piu' : ''); v.textContent = r.importo ? (r.variabile ? '≈ ' : '') + (r.tipo === 'entrata' ? '+' : '−') + EUR(r.importo) : 'variabile';
+    const fila = document.createElement('span'); fila.className = 'fila'; fila.style.gap = '4px';
+    const b = (txt, lab, f, cls) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; x.setAttribute('aria-label', lab + ' ' + r.descrizione); if (cls) x.className = cls; x.onclick = f; fila.append(x); };
+    b('✎', 'Modifica', () => modificaPeriodica(r));
+    b(r.attiva ? 'Pausa' : 'Riattiva', r.attiva ? 'Sospendi' : 'Riattiva', async () => { await api('finanze/periodica', {pid: r.id, attiva: !r.attiva}); caricaFinanze(); });
+    b('✕', 'Elimina', async () => { if (!confirm('Eliminare «' + r.descrizione + '»? I movimenti già registrati restano.')) return; await api('finanze/periodica', {pid: r.id, elimina: true}); caricaFinanze(); }, 'rosso');
+    d.append(q, t, v, fila); box.append(d); });
+}
+function categoriePer(){ const s = $('fpCat'), tipo = $('fpTipo').value, vecchia = s.value; if (s.dataset.tipo === tipo) return; s.dataset.tipo = tipo; s.replaceChildren();
+  (FI.categorie[tipo] || []).forEach(c => s.append(new Option(c, c))); if ([...s.options].some(o => o.value === vecchia)) s.value = vecchia; }
+$('fpTipo').onchange = categoriePer;
+function modificaPeriodica(r){ FP_MOD = r.id; $('fiPerForm').closest('details').open = true;
+  $('fpTipo').value = r.tipo; categoriePer(); $('fpDesc').value = r.descrizione; $('fpImp').value = r.importo || ''; $('fpVar').checked = !!r.variabile;
+  $('fpFreq').value = r.frequenza; $('fpGiorno').value = r.giorno; $('fpCat').value = r.categoria; $('fpDal').value = ''; $('fpFine').value = r.fine || '';
+  $('fpSalva').textContent = 'Salva modifiche'; $('fpAnnulla').hidden = false; $('fpDesc').focus(); }
+function azzeraPeriodica(){ FP_MOD = null; $('fiPerForm').reset(); $('fpFreq').value = 'mensile'; $('fpCat').dataset.tipo = ''; categoriePer(); $('fpSalva').textContent = 'Salva'; $('fpAnnulla').hidden = true; }
+$('fpAnnulla').onclick = azzeraPeriodica;
+$('fiPerForm').onsubmit = async e => { e.preventDefault();
+  const periodica = { tipo: $('fpTipo').value, descrizione: $('fpDesc').value, importo: $('fpImp').value === '' ? null : Number($('fpImp').value), variabile: $('fpVar').checked,
+    frequenza: $('fpFreq').value, giorno: Number($('fpGiorno').value) || null, categoria: $('fpCat').value, dal: $('fpDal').value || null, fine: $('fpFine').value || null };
+  try { const d = await api('finanze/periodica', {pid: FP_MOD, periodica}); $('fiInfo').textContent = (FP_MOD ? 'Modificata: ' : 'Aggiunta: ') + d.periodica.descrizione + (d.registrati && d.registrati.length ? ' (la scadenza di oggi è già tra i movimenti)' : '');
+    azzeraPeriodica(); caricaFinanze(); } catch(err){ $('fiInfo').textContent = err.message; } };
+$('fiPerTesto').onsubmit = async e => { e.preventDefault(); const t = $('fiPerFrase').value.trim(); if (!t) return; $('fiInfo').textContent = 'Registro…';
+  try { const d = await api('finanze/periodica-testo', {testo: t}); $('fiPerFrase').value = ''; $('fiInfo').textContent = 'Aggiunte: ' + d.periodiche.map(x => x.descrizione).join(', '); caricaFinanze(); }
+  catch(err){ $('fiInfo').textContent = err.message; } };
 
 // ---------------------------------------------------------------------------------------- Cucina ---
 let CU = null, CU_SEL = null;
@@ -2048,6 +2148,10 @@ async function apriMemoria(){
   try { const c = (await api('conoscenze')).conoscenze || [], bc = $('meConoscenze'); bc.replaceChildren();
     if (!c.length) bc.innerHTML = '<p class="vuoto">Nessuna risposta ancora.</p>';
     c.map((x, i) => [x, i]).reverse().forEach(([x, i]) => bc.append(riga(x.agente+' ha chiesto: '+x.domanda+' → '+x.risposta, x.data, [['Dimentica', b => conferma(b, async () => { await api('conoscenze/elimina', {indice: i, domanda: x.domanda}); apriMemoria(); }), 'rosso']])));
+  } catch(_) {}
+  try { const l = (await api('lezioni')).lezioni || [], bl = $('meLezioni'); bl.replaceChildren();
+    if (!l.length) bl.innerHTML = '<p class="vuoto">Nessuna lezione ancora: dia un giudizio alla prossima relazione.</p>';
+    l.forEach(x => bl.append(riga((x.valore > 0 ? '👍 ' : '👎 ') + x.incarico + ': ' + x.testo, x.data + ' · ' + (x.agenti || []).map(nomeDi).join(', '), [['Togli', b => conferma(b, async () => { await api('lezioni/elimina', {lid: x.id}); apriMemoria(); }), 'rosso']])));
   } catch(_) {}
   const bch = $('meChat'); bch.replaceChildren(); const conv = Object.entries(m.conversazioni || {});
   if (!conv.length) bch.innerHTML = '<p class="vuoto">Nessuna conversazione salvata.</p>';

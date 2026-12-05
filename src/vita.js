@@ -35,7 +35,7 @@ export function numero(v) {
 }
 
 // ========================================================================================= FINANZE ===
-export const FINANZE_VUOTE = () => ({ movimenti: [], budget: {}, avvisati: {}, ultimoReport: "" });
+export const FINANZE_VUOTE = () => ({ movimenti: [], budget: {}, avvisati: {}, ultimoReport: "", periodiche: [], ultimePeriodiche: "" });
 
 function pulito(m, idNuovo) {
   const importo = Math.round(Math.abs(numero(m.importo) || 0) * 100) / 100;
@@ -43,7 +43,7 @@ function pulito(m, idNuovo) {
   const tipo = m.tipo === "entrata" ? "entrata" : "uscita", elenco = tipo === "entrata" ? CATEGORIE_ENTRATA : CATEGORIE_USCITA;
   const categoria = elenco.find(c => c.toLowerCase() === String(m.categoria || "").toLowerCase()) || "Altro";
   const data = /^\d{4}-\d{2}-\d{2}$/.test(m.data || "") && m.data <= oggi() ? m.data : oggi();
-  return { id: idNuovo(), data, importo, tipo, categoria, descrizione: String(m.descrizione || "").replace(/\s+/g, " ").trim().slice(0, 120), fonte: m.fonte || "chat", creato: Date.now() };
+  return { id: idNuovo(), data, importo, tipo, categoria, descrizione: String(m.descrizione || "").replace(/\s+/g, " ").trim().slice(0, 120), fonte: m.fonte || "chat", creato: Date.now(), ...(m.periodica ? { periodica: String(m.periodica).slice(0, 40) } : {}) };
 }
 
 export async function estraiMovimenti(env, testo, k) {

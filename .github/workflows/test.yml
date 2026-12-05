@@ -1,0 +1,20 @@
+# Prove automatiche di Jarvis: girano a ogni modifica, con IA e Telegram simulati (nessuna chiave necessaria).
+name: Prove
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Controllo sintassi
+        run: for f in src/*.js; do node --check "$f"; done
+      - name: Prove
+        run: node --test tests/*.test.mjs

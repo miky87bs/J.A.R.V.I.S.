@@ -6,9 +6,11 @@
 
 import { TEAM, AGENTI } from "./azienda.js";
 import { creaPDF } from "./pdf.js";
+import { puntiAperti } from "./qualita.js";
 import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, registraWebhook, trascrivi } from "./collegamenti.js";
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
 import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
+import { RE_PERIODICHE, FREQUENZE, pulisciPeriodica, scadenzePeriodiche, previsione, descriviPeriodica, testoPeriodiche, estraiPeriodiche } from "./periodiche.js";
 import { RASSEGNA_BASE, scriviRassegna, eOraDellaRassegna } from "./rassegna.js";
 import { SCOMMESSE_BASE, STATI_APERTI, bilancio, testoBilancio, scriviRapporto, testoRapporto, scriviSchedine, testoSchedina, verificaSchedina, controllaEsiti, euro as euroSc } from "./scommesse.js";
 import { FESTE_VUOTE, STATI_REGALO, pulisciPersona, occasioneNatale, riepilogoNatale, testoFeste, contestoFeste, ideeRegalo, promemoriaFeste } from "./feste.js";
@@ -38,7 +40,7 @@ const SI = new RegExp("^\\s*(?:jarvis[,\\s]+)?(s[iì]|approvo|autorizzo|procedi|
 const INCARICO = /^\s*(?:jarvis[,\s]+)?(?:nuovo incarico|incarica l'azienda(?: di)?|incarico per l'azienda|dai un incarico all'azienda)[:,]?\s*(.+)$/is;
 const MAX_STORIA = 16, MAX_COMPITI = 8, MAX_PASSI = 60, MAX_TENTATIVI = 3;
 const ATTIVI = ["convocazione", "lavoro", "attesa_risposte", "attesa_autorizzazione"];
-const COLORI_TEAM = ["#b48cff", "#ff5a8a", "#7ee8fa", "#ffe066", "#ff7a3d", "#9be564", "#5ab0ff", "#f78fd8"];
+const COLORI_TEAM = ["#b48cff", "#ff5a8a", "#7ee8fa", "#ffe066", "#ff7a3d", "#9be564", "#5ab0ff", "#f78fd8", "#4fd1a5", "#ffb347", "#c3a6ff", "#ff8fa3", "#66d9e8", "#d4e157"];
 
 // ------------------------------------------------------------------------------------------- utilità ---
 const json = (dati, stato = 200) =>
@@ -410,7 +412,7 @@ const nomeDi = (az, id) => id === "jarvis" ? "Jarvis" : (az.agenti.find(a => a.i
 const agenteDi = (az, id) => az.agenti.find(a => a.id === id);
 const riassunto = p => ({ id: p.id, titolo: p.titolo, richiesta: p.richiesta.slice(0, 300), stato: p.stato, creato: p.creato, aggiornato: p.aggiornato,
   sintesi: (p.relazione?.risposta || p.relazione?.sintesi || "").slice(0, 700), data: p.relazione?.data || p.creato,
-  domande: p.domande.filter(d => d.stato === "aperta").length });
+  domande: p.domande.filter(d => d.stato === "aperta").length, voto: p.voto?.valore || 0 });
 
 function verbale(p, chi, testo, tipo = "riunione") {
   p.verbale.push({ ora: oraItalia().ora, chi, testo: pulisci(testo, 3000), tipo });
@@ -441,19 +443,24 @@ function testoConoscenze(conoscenze, max = 40) {
   const righe = conoscenze.slice(-max).map(c => `- Domanda (di ${c.agente}): ${c.domanda}\n  Risposta del titolare: ${c.risposta}`);
   return righe.length ? righe.join("\n") : "Nessuna.";
 }
+// Giudizi del titolare sulle relazioni passate: diventano lezioni per gli agenti che ci hanno lavorato (e per Jarvis)
+function testoLezioni(lezioni, id, max = 8) {
+  const l = (lezioni || []).filter(x => !id || id === "jarvis" || (x.agenti || []).includes(id)).slice(-max);
+  return l.length ? "GIUDIZI DEL TITOLARE SU LAVORI PASSATI (lezioni da rispettare: ripeti ciò che ha apprezzato, evita ciò che non gli è piaciuto):\n" +
+    l.map(x => `- ${x.valore > 0 ? "Gli è piaciuto" : "Non gli è piaciuto"} «${x.incarico}»: ${x.testo}`).join("\n") + "\n\n" : "";
+}
+// Documenti e foto allegati dal titolare all'incarico (già trascritti)
+function testoAllegati(p, max = 12000) {
+  const a = p.allegati || [];
+  if (!a.length) return "";
+  const per = Math.floor(max / a.length);
+  return "ALLEGATI DEL TITOLARE (documenti veri: usali come fonte principale, cita da quale allegato prendi i dati, non inventare quello che non c'è):\n" +
+    a.map(x => `--- ${x.nome} ---\n${x.testo.slice(0, per)}`).join("\n") + "\n\n";
+}
 function testoFatti(fatti) { return fatti?.length ? fatti.map(f => `- ${f.testo}`).join("\n") : "Nessuna."; }
 function testoPassati(passati, richiesta, max = 6) {
   const scelti = richiesta ? passati.filter(x => somiglianza(x.titolo + " " + x.richiesta, richiesta) >= 0.3) : passati;
   return scelti.slice(0, max).map(x => `- ${x.data} «${x.titolo}» (richiesta: ${x.richiesta.slice(0, 160)}): ${x.sintesi || "senza sintesi"}`).join("\n") || "Nessuno.";
-}
-
-// Una consegna è «aperta» se chiude con domande o rimandi invece che con un risultato (serve un'altra passata)
-function puntiAperti(t) {
-  const s = String(t || "");
-  const m = s.match(/\b(da (definire|verificare|confermare|decidere|stabilire)|chiedere al titolare|(il titolare|lei) (dovrebbe|deve|dovrà) (indicare|fornire|specificare|comunicare|farci sapere)|mi (serve|servono|servirebbe(ro)?) sapere|ci (faccia|fa) sapere|mi faccia sapere|fornisca|ci indichi|mi indichi|ci dica|mi dica|in attesa di (sue|vostre) (informazioni|indicazioni)|non (abbiamo|ho) (ancora )?(le )?informazioni)/i);
-  if (m) return "«" + m[0] + "»";
-  const domande = s.split(/\n/).filter(r => /\?\s*$/.test(r.trim())).length;
-  return domande >= 2 ? "domande al titolare" : null;
 }
 
 function lavoroColleghi(p, az, escluso) {
@@ -463,15 +470,17 @@ function lavoroColleghi(p, az, escluso) {
   return [...righe, ...capi].join("\n\n") || "Nessuno ancora.";
 }
 
-async function creaProgetto(db, richiesta) {
+async function creaProgetto(db, richiesta, allegati = [], gruppoTg = null) {
   richiesta = pulisci(richiesta, 3000).trim();
   if (!richiesta) return { errore: "Scriva l'incarico." };
   const indice = (await db.get("progetti")) || [];
   if (indice.some(x => ATTIVI.includes(x.stato))) return { errore: "C'è già un incarico in corso: lo completi o lo annulli prima di darne un altro." };
   const p = { id: idNuovo(), titolo: "Nuovo incarico", richiesta, stato: "convocazione", creato: oraItalia().breve, aggiornato: "",
     partecipanti: [], compiti: [], domande: [], consulti: [], revisioni: [], verbale: [], relazione: null, passi: 0, motore: "",
-    scene: [], seq: 0, errori: 0, avviso: "", pdf: false };
+    scene: [], seq: 0, errori: 0, avviso: "", pdf: false, approfondimenti: [],
+    allegati: (Array.isArray(allegati) ? allegati : []).slice(0, 5).map(a => ({ nome: pulisci(a?.nome || "allegato", 120), testo: pulisci(a?.testo || "", 20000), riassunto: pulisci(a?.riassunto || "", 800) })).filter(a => a.testo) };
   verbale(p, "Titolare", richiesta, "incarico");
+  if (p.allegati.length) verbale(p, "Titolare", "Allegati: " + p.allegati.map(a => a.nome).join(", "), "incarico");
   registraScena(p, [{ t: "vai", chi: ["jarvis"], dove: "riunione" }, { t: "dice", chi: "jarvis", testo: "Ricevuto. Studio l'incarico e convoco la squadra." }]);
   await salvaProgetto(db, p, true);
   await db.put("attivo", p.id);
@@ -480,14 +489,16 @@ async function creaProgetto(db, richiesta) {
 
 // --- 1. Riunione iniziale: Jarvis sceglie la squadra e assegna i compiti --------------------------------
 async function convocazione(env, p, az, scena) {
-  const conoscenze = await leggi(env, "conoscenze", []);
+  const conoscenze = await leggi(env, "conoscenze", []), lezioni = await leggi(env, "lezioni", []);
   const sistema = personalita(env, null) + "\n\nOra agisci come CEO dell'Azienda e rispondi solo in JSON.";
-  const richiesta = `INCARICO DEL TITOLARE:\n${p.richiesta}\n\nDIPENDENTI DELL'AZIENDA:\n${elencoAgenti(az)}\n\n` +
+  const richiesta = `INCARICO DEL TITOLARE:\n${p.richiesta}\n\n${testoAllegati(p, 6000)}DIPENDENTI DELL'AZIENDA:\n${elencoAgenti(az)}\n\n` + testoLezioni(lezioni, "jarvis", 6) +
     `COSE CHE JARVIS SA DEL TITOLARE:\n${testoFatti(az.fatti)}\n\nCOSE GIÀ DETTE DAL TITOLARE AGLI AGENTI:\n${testoConoscenze(conoscenze, 25)}\n\n` +
     `INCARICHI GIÀ SVOLTI IN PASSATO:\n${testoPassati(az.passati, null, 8)}\n\n` +
     "Se un incarico passato copre già una parte della richiesta, dillo nei compiti così nessuno rifà lo stesso lavoro. " +
     `Convochi la riunione. Scegli solo gli agenti davvero utili (da 1 a ${MAX_COMPITI}) e dai a ciascuno un compito concreto, ` +
-    "svolgibile senza accesso a internet, scritto in una o due frasi. Non assegnare lo stesso lavoro a due agenti. " +
+    "scritto in una o due frasi. Non assegnare lo stesso lavoro a due agenti. " +
+    "Di norma tutti lavorano insieme (fase 1); se un compito deve partire dal lavoro finito di altri (per esempio la giuria dopo difesa e accusa, o la simulazione dei clienti dopo la ricerca di mercato) dagli fase 2 (o 3, 4). " +
+    "Se un team descrive un suo procedimento, seguilo. " +
     "I capi dei team coinvolti partecipano comunque alla riunione: dai un compito a un capo solo se serve davvero. " +
     "Prima che la squadra inizi, elenca in domande_iniziali TUTTE le informazioni che servono dal titolare per consegnare un lavoro completo e definitivo " +
     "senza tornare a chiedere (obiettivo, budget, date, preferenze, vincoli…): solo quelle che non sono già scritte sopra, al massimo 6, ognuna precisa e con esempi o opzioni. " +
@@ -495,7 +506,7 @@ async function convocazione(env, p, az, scena) {
     (p.assunzioniFatte || p.senzaAssunzioni ? "Lavora con i dipendenti che ci sono: non proporre assunzioni. "
       : "Se per fare bene l'incarico manca davvero una competenza che nessun dipendente ha, elencala in mancano (altrimenti lascia la lista vuota): il titolare deciderà se assumere. ") +
     'Rispondi con questo JSON: {"titolo":"titolo breve dell\'incarico","apertura":"una o due frasi con cui apri la riunione",' +
-    '"compiti":[{"agente":"id esatto dall\'elenco","compito":"cosa deve fare"}],"domande_iniziali":["domanda per il titolare"],"mancano":[{"competenza":"...","perche":"..."}]}';
+    '"compiti":[{"agente":"id esatto dall\'elenco","compito":"cosa deve fare","fase":1}],"domande_iniziali":["domanda per il titolare"],"mancano":[{"competenza":"...","perche":"..."}]}';
   const r = await pensaJson(env, sistema, richiesta);
   if (!r) { verbale(p, "Jarvis", "Non riesco a raggiungere i miei motori per convocare la riunione. Riprovo tra poco.", "sistema"); return { riprova: true }; }
   const mancano = !p.assunzioniFatte && !p.senzaAssunzioni && Array.isArray(r.dati.mancano) ? r.dati.mancano.filter(m => m?.competenza).slice(0, 3) : [];
@@ -516,7 +527,7 @@ async function convocazione(env, p, az, scena) {
   const compiti = (Array.isArray(r.dati.compiti) ? r.dati.compiti : [])
     .filter(c => c && agenteDi(az, c.agente) && c.compito && !visti.has(c.agente) && visti.add(c.agente))
     .slice(0, MAX_COMPITI)
-    .map(c => ({ id: idNuovo(), agente: c.agente, compito: pulisci(c.compito, 600), stato: "da_fare", risultato: "", sintesi: "", attese: [], note: [], tentativi: 0, consultato: false }));
+    .map(c => ({ id: idNuovo(), agente: c.agente, compito: pulisci(c.compito, 600), fase: Math.min(4, Math.max(1, Math.round(Number(c.fase) || 1))), stato: "da_fare", risultato: "", sintesi: "", attese: [], note: [], tentativi: 0, consultato: false }));
   if (!compiti.length) { verbale(p, "Jarvis", "Non sono riuscito a individuare chi coinvolgere: riformuli l'incarico, per favore.", "sistema"); p.stato = "errore"; return {}; }
   p.titolo = pulisci(r.dati.titolo || "Incarico", 80);
   p.motore = r.motore;
@@ -549,7 +560,7 @@ async function convocazione(env, p, az, scena) {
 // --- 2. Lavoro di un agente sul suo compito -------------------------------------------------------------
 async function lavora(env, p, az, compito, scena) {
   const agente = agenteDi(az, compito.agente);
-  const conoscenze = await leggi(env, "conoscenze", []);
+  const conoscenze = await leggi(env, "conoscenze", []), lezioni = await leggi(env, "lezioni", []);
   compito.tentativi++;
   const ricercaPossibile = statoCollegamenti(env).ricerca && (compito.ricerche || 0) < 3 && compito.tentativi < MAX_TENTATIVI + 3;
   const ultima = compito.tentativi >= MAX_TENTATIVI;
@@ -565,10 +576,12 @@ async function lavora(env, p, az, compito, scena) {
     "6. Il risultato è DEFINITIVO e pronto da usare: decisioni prese, numeri, nomi, passi concreti. Vietato chiudere con domande al titolare, con «da definire» o con «da verificare» senza la tua soluzione. " +
     "Se un dato manca ancora (il titolare non lo sa), scegli un'ipotesi ragionevole, dichiarala in una riga («Ipotesi: …») e completa il lavoro.\n" +
     "7. Prima di consegnare ricontrolla: risponde a tutto il compito? numeri e calcoli giusti? coerente con i vincoli del titolare e con il lavoro dei colleghi?\n" +
-    "8. Il risultato finisce nella relazione PDF: testo semplice in paragrafi, con elenchi che iniziano con un trattino se servono, al massimo 450 parole.\n" +
+    "8. Il risultato finisce nella relazione PDF: testo semplice in paragrafi, con elenchi che iniziano con un trattino se servono, al massimo 450 parole (fino a 900 se le regole del tuo team lo prevedono).\n" +
     "Rispondi solo con JSON.";
   const consulti = p.consulti.filter(c => c.compito === compito.id && c.stato === "risposto").map(c => `- ${nomeDi(az, c.a)}: ${c.risposta}`).join("\n");
-  const richiesta = `INCARICO DEL TITOLARE:\n${p.richiesta}\n\nIL TUO COMPITO:\n${compito.compito}\n\n` +
+  const vita = az.db ? await contestoVita(az.db, agente.id, p.richiesta + " " + compito.compito).catch(() => "") : "";
+  const richiesta = `INCARICO DEL TITOLARE:\n${p.richiesta}\n\nIL TUO COMPITO:\n${compito.compito}\n\n` + testoAllegati(p) + testoLezioni(lezioni, agente.id) +
+    (vita ? `DATI REALI DEL TITOLARE PERTINENTI AL TUO LAVORO (usali, non inventare il resto):\n${vita.slice(0, 8000)}\n\n` : "") +
     `COSE CHE JARVIS SA DEL TITOLARE:\n${testoFatti(az.fatti)}\n\nCOSE GIÀ DETTE DAL TITOLARE:\n${testoConoscenze(conoscenze)}\n\n` +
     `INCARICHI PASSATI SIMILI:\n${testoPassati(az.passati, p.richiesta + " " + compito.compito, 4)}\n\n` +
     (compito.note.length ? `INFORMAZIONI RICEVUTE PER QUESTO COMPITO:\n${compito.note.join("\n")}\n\n` : "") +
@@ -681,23 +694,33 @@ async function revisione(env, p, az, capo, scena) {
 
 // --- 5. Relazione finale di Jarvis ----------------------------------------------------------------------------
 async function relazione(env, p, az, scena) {
-  const sistema = personalita(env, null).replace(REGOLE_VOCE, "") + "\n\nOra scrivi come CEO la relazione per il titolare. Non aggiungere fatti nuovi: usa solo il lavoro della squadra. Rispondi solo con JSON.";
+  const lezioni = await leggi(env, "lezioni", []);
+  const sistema = personalita(env, null).replace(REGOLE_VOCE, "") + "\n\nOra scrivi come CEO la relazione per il titolare. Non aggiungere fatti nuovi: usa solo il lavoro della squadra e gli allegati. Rispondi solo con JSON.";
   const qa = p.domande.filter(q => q.stato === "risposta").map(q => `- ${q.testo} → ${q.risposta}`).join("\n") || "Nessuna.";
-  const richiesta = `INCARICO:\n${p.richiesta}\n\nLAVORO DELLA SQUADRA:\n${lavoroColleghi(p, az, null)}\n\nRISPOSTE DEL TITOLARE:\n${qa}\n\n` +
-    "La relazione è la consegna DEFINITIVA dell'incarico. La risposta è la prima cosa che il titolare legge: risponde direttamente e per intero alla sua richiesta " +
-    "(cosa fare, cosa scegliere, quanto costa, quando), con i numeri e i nomi concreti presi dal lavoro della squadra, senza riassumere chi ha fatto cosa. La sintesi dà il risultato e le decisioni prese (con i numeri chiave), le azioni sono cose concrete che il titolare " +
+  const richiesta = `INCARICO:\n${p.richiesta}\n\n${testoAllegati(p, 5000)}LAVORO DELLA SQUADRA:\n${lavoroColleghi(p, az, null)}\n\nRISPOSTE DEL TITOLARE:\n${qa}\n\n` + testoLezioni(lezioni, "jarvis") +
+    "La relazione è la consegna DEFINITIVA dell'incarico. La risposta è la prima cosa che il titolare legge: risponde direttamente e per intero alla sua richiesta, " +
+    "punto per punto se ha chiesto più cose (cosa fare, cosa scegliere, quanto costa, quando), con i numeri e i nomi concreti presi dal lavoro della squadra, senza riassumere chi ha fatto cosa. " +
+    "La sintesi dà il risultato e le decisioni prese (con i numeri chiave), le azioni sono cose concrete che il titolare " +
     "può fare subito (prenotare, comprare, inviare, iniziare), con date se servono. Vietato chiedere informazioni, rimandare a verifiche generiche o lasciare punti aperti: " +
     "se la squadra ha usato ipotesi, dichiarale in una frase nella sintesi. " +
     'JSON: {"titolo":"titolo della relazione","risposta":"risposta diretta e completa alla richiesta del titolare, anche con elenchi su righe separate","sintesi":"sintesi per il titolare in 4-6 frasi","prossimi_passi":["azione concreta"],"chiusura":"una frase con cui chiudi la riunione"}';
   let r = await pensaJson(env, sistema, richiesta);
   if (!r) return { riprova: true };
-  const aperto = puntiAperti([r.dati.risposta, r.dati.sintesi, ...(Array.isArray(r.dati.prossimi_passi) ? r.dati.prossimi_passi : [])].join("\n"));
-  if (aperto) { const r2 = await pensaJson(env, sistema, richiesta + `\n\nLa tua bozza conteneva punti aperti (${aperto}): riscrivila definitiva.\nBOZZA: ${JSON.stringify(r.dati)}`); if (r2?.dati?.sintesi) r = r2; }
+  // controllo qualità: niente punti aperti e ogni parte della richiesta ha la sua risposta; se serve, una sola riscrittura
+  const testoDi = d => [d.risposta, d.sintesi, ...(Array.isArray(d.prossimi_passi) ? d.prossimi_passi : [])].join("\n");
+  const aperto = puntiAperti(testoDi(r.dati));
+  let copertura = await controllaCopertura(env, p, r.dati);
+  if (aperto || copertura?.mancano.length) {
+    const motivi = [aperto ? `contiene punti aperti (${aperto})` : "", copertura?.mancano.length ? `non risponde a queste parti della richiesta: ${copertura.mancano.join("; ")}` : ""].filter(Boolean).join(" e ");
+    const r2 = await pensaJson(env, sistema, richiesta + `\n\nLa tua bozza ${motivi}. Riscrivila definitiva e completa, usando il lavoro della squadra (se un dato manca davvero, ipotesi dichiarata).\nBOZZA: ${JSON.stringify(r.dati)}`);
+    if (r2?.dati?.risposta || r2?.dati?.sintesi) { r = r2; if (copertura) copertura = (await controllaCopertura(env, p, r.dati)) || copertura; }
+  }
   p.relazione = {
     titolo: pulisci(r.dati.titolo || p.titolo, 120),
     risposta: pulisci(r.dati.risposta || "", 6000),
     sintesi: pulisci(r.dati.sintesi || "", 3000),
     prossimiPassi: (Array.isArray(r.dati.prossimi_passi) ? r.dati.prossimi_passi : []).slice(0, 10).map(x => pulisci(x, 300)),
+    copertura: copertura?.parti || null,
     data: oraItalia().breve,
   };
   const chiusura = pulisci(r.dati.chiusura || "Ottimo lavoro, signori. La relazione è pronta.", 400);
@@ -705,6 +728,52 @@ async function relazione(env, p, az, scena) {
   scena.push({ t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "riunione" }, { t: "dice", chi: "jarvis", testo: chiusura }, { t: "vai", chi: ["jarvis", ...p.partecipanti], dove: "scrivania" });
   p.stato = "completato";
   return { indice: true };
+}
+
+// Controllo di Jarvis: divide la richiesta nelle sue parti e verifica che la risposta finale dia un contenuto concreto per ciascuna
+async function controllaCopertura(env, p, dati) {
+  const qa = p.domande.filter(q => q.stato === "risposta").map(q => `- ${q.testo} → ${q.risposta}`).join("\n");
+  const r = await pensaJson(env, "Sei il controllo qualità di Jarvis. Confronti la richiesta del titolare con la risposta finale della squadra. " +
+    "Una parte è coperta solo se la risposta dà un contenuto concreto e utilizzabile su quella parte, non un rimando o una frase generica. Rispondi solo con JSON.",
+    `RICHIESTA DEL TITOLARE:\n${p.richiesta}\n\n${qa ? "PRECISAZIONI DEL TITOLARE:\n" + qa + "\n\n" : ""}RISPOSTA FINALE:\n${dati.risposta || ""}\n\nSINTESI:\n${dati.sintesi || ""}\n\nAZIONI:\n${(Array.isArray(dati.prossimi_passi) ? dati.prossimi_passi : []).join("\n")}\n\n` +
+    'Dividi la richiesta nelle cose che il titolare vuole sapere o avere (da 1 a 8, in poche parole ciascuna) e per ognuna indica se è coperta. JSON: {"parti":[{"parte":"...","coperta":true}]}');
+  const parti = Array.isArray(r?.dati?.parti) ? r.dati.parti.filter(x => x?.parte).slice(0, 8).map(x => ({ parte: pulisci(x.parte, 160), coperta: x.coperta !== false })) : null;
+  return parti?.length ? { parti, mancano: parti.filter(x => !x.coperta).map(x => x.parte) } : null;
+}
+
+// Dalla pagina o da Telegram: legge l'incarico, fa rispondere Jarvis e salva nel progetto (il PDF si aggiorna)
+async function approfondimento(env, id, domanda) {
+  domanda = pulisci(domanda, 1000).trim();
+  if (!domanda) return { errore: "Scriva la domanda." };
+  const l = await (await alRegista(env, "/leggi?id=" + encodeURIComponent(id))).json();
+  if (!l.progetto) return { errore: "Incarico non trovato." };
+  if (l.progetto.stato !== "completato") return { errore: "La relazione non è ancora pronta: le domande sull'incarico in corso le faccia agli agenti quando chiedono." };
+  const r = await approfondisci(env, l.progetto, await organigramma(env), domanda);
+  if (r.errore) return r;
+  return (await alRegista(env, "/approfondimento", { id, domanda, risposta: r.risposta, fonti: r.fonti })).json();
+}
+
+// Domanda di approfondimento su una relazione chiusa: risponde Jarvis dal lavoro della squadra (e, se serve, con una ricerca)
+async function approfondisci(env, p, az, domanda) {
+  const sistema = personalita(env, null).replace(REGOLE_VOCE, "") + "\n\nRispondi come CEO a una domanda di approfondimento su una relazione già consegnata. " +
+    "Usa il lavoro della squadra, gli allegati e ciò che sai del titolare; non inventare prezzi, orari o disponibilità. Risposta diretta e definitiva, senza rimandare a un nuovo incarico se puoi rispondere. Rispondi solo con JSON.";
+  const prima = (p.approfondimenti || []).slice(-5).map(x => `- D: ${x.domanda}\n  R: ${x.risposta.slice(0, 800)}`).join("\n");
+  const base = `INCARICO:\n${p.richiesta}\n\n${testoAllegati(p, 6000)}RISPOSTA CONSEGNATA:\n${p.relazione?.risposta || ""}\n\nSINTESI:\n${p.relazione?.sintesi || ""}\n\nAZIONI:\n${(p.relazione?.prossimiPassi || []).join("\n")}\n\n` +
+    `LAVORO DELLA SQUADRA:\n${lavoroColleghi(p, az, null)}\n\nCOSE CHE JARVIS SA DEL TITOLARE:\n${testoFatti(az.fatti)}\n\n${prima ? "APPROFONDIMENTI GIÀ DATI:\n" + prima + "\n\n" : ""}DOMANDA DEL TITOLARE:\n${domanda}\n\n`;
+  const ricerca = statoCollegamenti(env).ricerca;
+  let r = await pensaJson(env, sistema, base + (ricerca ? 'Se per rispondere ti servono dati aggiornati (prezzi, orari, disponibilità) che non ci sono sopra, rispondi {"cerca":"cosa cercare su internet"}. Altrimenti ' : "") +
+    'JSON: {"risposta":"risposta completa, testo semplice"}');
+  if (!r) return { errore: "I motori non rispondono: riprovi tra poco." };
+  let fonti = [];
+  if (r.dati.cerca && ricerca) {
+    const t = await cercaWeb(env, pulisci(r.dati.cerca, 300));
+    fonti = t?.fonti || [];
+    r = await pensaJson(env, sistema, base + `RICERCA SU INTERNET «${r.dati.cerca}»:\n${t ? t.testo + "\nFonti: " + fonti.map(f => f.titolo + " " + f.url).join("; ") : "nessun risultato utile: non inventare"}\n\n` +
+      'JSON: {"risposta":"risposta completa, testo semplice, con le fonti se le usi"}');
+    if (!r) return { errore: "I motori non rispondono: riprovi tra poco." };
+  }
+  const risposta = pulisci(r.dati.risposta || "", 5000).trim();
+  return risposta ? { risposta, fonti: fonti.slice(0, 4) } : { errore: "Non sono riuscito a formulare la risposta: riprovi." };
 }
 
 // --- Un passo del progetto --------------------------------------------------------------------------------------
@@ -727,19 +796,18 @@ async function passo(env, db, id) {
   if (p.stato === "convocazione") esito = await convocazione(env, p, az, scena);
   else {
     const consulto = p.consulti.find(c => c.stato === "aperto");
-    const compito = p.compiti.find(c => c.stato === "da_fare");
+    const pronti = compitiPronti(p), compito = pronti[0];
     const capoDaFare = az.agenti.find(a => a.capo && p.partecipanti.includes(a.id) && !p.revisioni.some(r => r.capo === a.id)
-      && p.compiti.filter(c => agenteDi(az, c.agente)?.team === a.team).length >= 2);
+      && deveRivedere(az, p, a));
     if (consulto) esito = await rispondiConsulto(env, p, az, consulto, scena);
     else if (compito) {                                   // fino a 3 agenti lavorano insieme, ognuno con la sua chiamata
-      const pronti = p.compiti.filter(c => c.stato === "da_fare").slice(0, PARALLELI);
-      esito = unisciEsiti(await Promise.all(pronti.map(c => lavora(env, p, az, c, scena).catch(e => { console.log("lavora", e.message); return { riprova: true }; }))));
-      fase = "lavoro di " + pronti.map(c => nomeDi(az, c.agente)).join(", ");
+      esito = unisciEsiti(await Promise.all(pronti.slice(0, PARALLELI).map(c => lavora(env, p, az, c, scena).catch(e => { console.log("lavora", e.message); return { riprova: true }; }))));
+      fase = "lavoro di " + pronti.slice(0, PARALLELI).map(c => nomeDi(az, c.agente)).join(", ");
     }
     else if (p.compiti.some(c => c.stato === "attesa")) { p.stato = "attesa_risposte"; esito = { indice: true }; }
     else if (capoDaFare) {                                 // anche i capi rivedono insieme
       const capi = az.agenti.filter(a => a.capo && p.partecipanti.includes(a.id) && !p.revisioni.some(r => r.capo === a.id)
-        && p.compiti.filter(c => agenteDi(az, c.agente)?.team === a.team).length >= 2).slice(0, PARALLELI);
+        && deveRivedere(az, p, a)).slice(0, PARALLELI);
       esito = unisciEsiti(await Promise.all(capi.map(c => revisione(env, p, az, c, scena).catch(() => ({ riprova: true })))));
       fase = "revisione";
     }
@@ -750,7 +818,7 @@ async function passo(env, db, id) {
   const secondi = Math.round((Date.now() - inizio) / 1000);
   p.tempi = [...(p.tempi || []), { fase, secondi, motore: p.motore || "" }].slice(-40);
   if (secondi > 60) await registra(env, "Azienda", `passo lento: ${fase} ${secondi} s (${p.motore || "motore ?"})`);
-  if (p.stato === "lavoro" && !p.compiti.some(c => c.stato === "da_fare") && !p.consulti.some(c => c.stato === "aperto") && p.compiti.some(c => c.stato === "attesa")) {
+  if (p.stato === "lavoro" && !compitiPronti(p).length && !p.consulti.some(c => c.stato === "aperto") && p.compiti.some(c => c.stato === "attesa")) {
     p.stato = "attesa_risposte"; esito.indice = true;
   }
   if (p.stato === "completato" && !p.pdf) {
@@ -762,6 +830,18 @@ async function passo(env, db, id) {
 }
 
 const PARALLELI = 3;
+// Lavoro a fasi: un compito di fase 2 parte solo quando tutti quelli di fase 1 sono finiti (es. la giuria dopo difesa e accusa)
+// Il capo rivede quando il suo team ha almeno due compiti, ma non se ha già chiuso lui il lavoro con l'ultima fase (es. il verdetto del giudice)
+function deveRivedere(az, p, capo) {
+  const delTeam = p.compiti.filter(c => agenteDi(az, c.agente)?.team === capo.team);
+  if (delTeam.length < 2) return false;
+  const ultima = Math.max(...delTeam.map(c => c.fase || 1));
+  return !(ultima > 1 && delTeam.some(c => c.agente === capo.id && (c.fase || 1) === ultima));
+}
+function compitiPronti(p) {
+  const aperta = Math.min(...p.compiti.filter(c => c.stato !== "fatto").map(c => c.fase || 1));
+  return p.compiti.filter(c => c.stato === "da_fare" && (c.fase || 1) <= aperta);
+}
 function unisciEsiti(lista) {                       // riprova solo se nessuno è riuscito a lavorare
   return { riprova: lista.length > 0 && lista.every(e => e?.riprova), indice: lista.some(e => e?.indice) };
 }
@@ -880,7 +960,10 @@ async function notifica(env, db, p) {
     p.propostaAvvisata = p.proposta; cambiato = true;
   }
   if (p.stato === "completato" && !p.fineAvvisata) {
-    await tg(env, "sendMessage", { chat_id: conf.chatId, text: `📄 La relazione «${p.relazione?.titolo || p.titolo}» è pronta.\n\n${p.relazione?.risposta || p.relazione?.sintesi || ""}`.slice(0, 4000) });
+    const avviso = await tg(env, "sendMessage", { chat_id: conf.chatId, text: (`📄 La relazione «${p.relazione?.titolo || p.titolo}» è pronta.\n\n${p.relazione?.risposta || p.relazione?.sintesi || ""}`).slice(0, 3700) +
+      "\n\n↩️ Per un approfondimento risponda a questo messaggio con la domanda. Com'è il lavoro?",
+      reply_markup: { inline_keyboard: [[{ text: "👍 Ottimo", callback_data: `v:${p.id}:1` }, { text: "👎 Da migliorare", callback_data: `v:${p.id}:0` }]] } });
+    if (avviso?.message_id) mappa[avviso.message_id] = { progetto: p.id, relazione: true };
     const pdf = await db.get("pdf:" + p.id);
     if (pdf) {
       const bin = atob(pdf), byte = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) byte[i] = bin.charCodeAt(i);
@@ -904,10 +987,10 @@ const kit = () => ({ pensa, pensaJson, google, cercaWeb, tg, oraItalia, pulisci,
 async function contestoVita(db, con, q) {
   const parti = [], ruolo = con.toLowerCase();
   const vuole = { salute: RE_VITA.salute.test(q) || /^life-(trainer|nutrizionista|capo|psicologa|lifecoach)/.test(ruolo),
-    finanze: /\b(soldi|spes[aeoi]|speso|budget|euro|finanz|risparm|bilancio|conto|stipendio|uscite|entrate)/i.test(q) || /finanz|contabil|commercial|budget/.test(ruolo),
+    finanze: /\b(soldi|spes[aeoi]|speso|budget|euro|finanz|risparm|bilancio|conto|stipendio|uscite|entrate|abbonament|affitto|mutuo|bollett|rata|rate)/i.test(q) || /finanz|contabil|commercial|budget|^pratiche-/.test(ruolo),
     diario: /\b(diario|umore|come sto|settimana|giornat|stress|ansia|triste|felice)/i.test(q) || /^life-(psicologa|lifecoach)/.test(ruolo) };
   if (vuole.salute) { const t = testoSalute((await db.get("salute")) || { giorni: {} }, 7); if (t) parti.push(t); }
-  if (vuole.finanze) { const f = await db.get("finanze"); if (f) { const t = testoFinanze({ ...FINANZE_VUOTE(), ...f }); if (t) parti.push("Controllo finanziario — " + t); } }
+  if (vuole.finanze) { const f = await db.get("finanze"); if (f) { const ff = { ...FINANZE_VUOTE(), ...f }, t = testoFinanze(ff), tp = testoPeriodiche(ff, riepilogo(ff)); if (t) parti.push("Controllo finanziario — " + t); if (tp) parti.push(tp); } }
   if (vuole.diario) { const t = testoDiario((await db.get("diario")) || [], 7, false); if (t) parti.push(t); }
   const casa = /^life-(nutrizionista|capo)/.test(ruolo) || /^casa-/.test(ruolo)
     || /\b(frigo|dieta|spesa|cucin|ricett|pranzo|cena|colazione|piatt|mangi)/i.test(q);
@@ -925,6 +1008,28 @@ async function contestoVita(db, con, q) {
     if (s.schedine?.length) parti.push("BILANCIO SCOMMESSE: " + testoBilancio({ ...SCOMMESSE_BASE(), ...s, conf: { ...SCOMMESSE_BASE().conf, ...(s.conf || {}) } }, adesso()));
   }
   if (casa) { const c = await db.get("cucina"); if (c) parti.push(contestoCucina({ ...CUCINA_VUOTA(), ...c }, adesso(), (await db.get("liste")) || {})); }
+  if (/^pratiche-/.test(ruolo) || /\b(scadenz|garanzi|document[oi]|carta d'identit|passaporto|patente|bollo|revisione|assicurazion|disdett|reclam|rinnov)/i.test(q)) {
+    const t = contestoPratiche((await db.get("documenti")) || [], { ...FINANZE_VUOTE(), ...((await db.get("finanze")) || {}) }, adesso().data);
+    if (t) parti.push(t);
+  }
+  if (/^domotica-/.test(ruolo) || /\b(domotic|automazion|smartthings|meross|condizionator|clima|presa|google home|homepod|comand[oi] rapid|consum[oi])/i.test(q)) {
+    const c = (await db.get("casa")) || { dispositivi: [] }, sc = ((await db.get("scorciatoie")) || {}).comandi || [];
+    parti.push("DISPOSITIVI E COMANDI DELLA CASA:\n" + ((c.dispositivi || []).map(d => `- ${d.nome || d.id}${d.tipo ? " (" + d.tipo + ")" : ""}`).join("\n") || "- nessun dispositivo collegato direttamente a Jarvis") +
+      "\nFrasi collegate ai Comandi Rapidi: " + (sc.map(x => `«${x.frase}» → ${x.comando}`).join("; ") || "nessuna ancora"));
+  }
+  return parti.join("\n\n");
+}
+
+// Per il Team Pratiche: scadenze lette dai documenti archiviati e garanzie legali (2 anni) dagli scontrini
+const CATEGORIE_GARANZIA = ["Tecnologia", "Casa", "Abbigliamento", "Sport", "Regali", "Altro", "Auto e carburante"];
+function contestoPratiche(documenti, f, oggi) {
+  const tra = (d, giorni) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + giorni); return t.toISOString().slice(0, 10); };
+  const scad = documenti.flatMap(d => (d.scadenze || []).map(s => ({ ...s, doc: d.nome }))).filter(s => s.data >= tra(oggi, -30)).sort((a, b) => a.data < b.data ? -1 : 1).slice(0, 20);
+  const garanzie = f.movimenti.filter(m => m.tipo === "uscita" && m.importo >= 30 && CATEGORIE_GARANZIA.includes(m.categoria) && !/benzin|carburant|gasolio|diesel/i.test(m.descrizione || ""))
+    .map(m => ({ ...m, fine: m.data.replace(/^(\d{4})/, (_, a) => String(Number(a) + 2)) })).filter(m => m.fine >= oggi).slice(-25);
+  const parti = [];
+  if (scad.length) parti.push("SCADENZE DAI DOCUMENTI ARCHIVIATI:\n" + scad.map(s => `- ${s.data}${s.data < oggi ? " (già passata)" : ""}: ${s.cosa} [${s.doc}]`).join("\n"));
+  if (garanzie.length) parti.push("GARANZIE DAGLI SCONTRINI (garanzia legale 2 anni dall'acquisto, conservare lo scontrino):\n" + garanzie.map(m => `- ${m.descrizione || m.categoria}, ${conEuro(m.importo)}, comprato il ${m.data}: garanzia fino al ${m.fine}`).join("\n"));
   return parti.join("\n\n");
 }
 async function vitaPerBriefing(db, tipo) {
@@ -1142,10 +1247,17 @@ export class Regista {
       if (d.attivo && d.ultimo !== ora.data && adessoMin >= min(d.ora) && adessoMin < min(d.ora) + 120) { d.ultimo = ora.data; d.aperto = ora.ms + 3 * 3600e3; await db.put("diarioConf", d); out.diario = true; }
       const f = (await db.get("finanze")) || null, mesePrima = adesso(ora.ms - 20 * 864e5).data.slice(0, 7);
       if (f && ora.data.endsWith("-01") && adessoMin >= 9 * 60 && f.ultimoReport !== mesePrima) { f.ultimoReport = mesePrima; await db.put("finanze", f); out.report = reportMese(f, mesePrima); }
+      if (f?.periodiche?.length && f.ultimePeriodiche !== ora.data && adessoMin >= 7 * 60) {     // entrate e uscite periodiche del giorno
+        const fp = { ...FINANZE_VUOTE(), ...f }; fp.ultimePeriodiche = ora.data;
+        const s = scadenzePeriodiche(fp, ora.data), x = aggiungiMovimenti(fp, s.movimenti, idNuovo);
+        await db.put("finanze", fp);
+        out.periodiche = [...(x.aggiunti.length ? [`🔁 Registrato in automatico: ${x.aggiunti.map(m => `${m.tipo === "entrata" ? "+" : "-"}${conEuro(m.importo)} ${m.descrizione}`).join(", ")}.`] : []), ...s.avvisi, ...x.avvisi];
+      }
       return out;
     });
     if (lavori.diario) await this.avvisa(`📓 Com'è andata oggi, ${env.TITOLO || "signore"}? Mi racconti in due righe, anche con un vocale: lo annoto nel suo diario. (Se non è serata, scriva «salta».)`, "diario");
     if (lavori.report) await this.avvisa(lavori.report, "finanze");
+    for (const t of lavori.periodiche || []) await this.avvisa(t, "finanze");
     for (const p of lavori.promemoria) await this.avvisa(`⏰ Promemoria: ${p.testo}`, "promemoria");
     for (const t of await controllaProattivo(env, db, k).catch(e => { console.log("proattivo", e.message); registra(env, "avvisi automatici", e.message); return []; })) await this.avvisa(t, "proattivo");
     for (const tipo of lavori.briefing) {
@@ -1345,7 +1457,9 @@ export class Regista {
     if (via === "/finanze" && request.method === "GET") {
       const f = { ...FINANZE_VUOTE(), ...((await db.get("finanze")) || {}) }, mese = /^\d{4}-\d{2}$/.test(url.searchParams.get("mese") || "") ? url.searchParams.get("mese") : adesso().data.slice(0, 7);
       const mesi = [...new Set(f.movimenti.map(x => x.data.slice(0, 7)))].sort().reverse();
-      return json({ ...riepilogo(f, mese), budget: f.budget, categorie: { uscita: CATEGORIE_USCITA, entrata: CATEGORIE_ENTRATA }, mesi });
+      const r = riepilogo(f, mese);
+      return json({ ...r, budget: f.budget, categorie: { uscita: CATEGORIE_USCITA, entrata: CATEGORIE_ENTRATA }, mesi, frequenze: Object.keys(FREQUENZE),
+        periodiche: f.periodiche.slice().sort((a, b) => a.prossima < b.prossima ? -1 : 1), previsione: previsione(f, r) });
     }
     if (via === "/dacompletare") {
       const a = (await db.get("agenda")) || {}, s = (await db.get("salute")) || { giorni: {} };
@@ -1409,6 +1523,19 @@ export class Regista {
             if (!cat) return { errore: "Categoria sconosciuta." };
             if (n > 0 && n < 1e6) f.budget[cat] = Math.round(n * 100) / 100; else delete f.budget[cat];
             esito = { budget: f.budget, categoria: cat };
+          } else if (via === "/finanze/periodica") {             // aggiunge, modifica, sospende o elimina un'entrata/uscita periodica
+            const i = f.periodiche.findIndex(x => x.id === corpo.pid);
+            if (corpo.elimina) { if (i < 0) return { errore: "Voce non trovata." }; esito = { eliminata: f.periodiche.splice(i, 1)[0] }; }
+            else if (typeof corpo.attiva === "boolean" && !corpo.periodica) { if (i < 0) return { errore: "Voce non trovata." }; f.periodiche[i].attiva = corpo.attiva; esito = { periodica: f.periodiche[i] }; }
+            else {
+              const x = pulisciPeriodica(corpo.periodica || {}, idNuovo, i >= 0 ? f.periodiche[i] : null);
+              if (x.errore) return x;
+              if (i >= 0) f.periodiche[i] = x.periodica; else { if (f.periodiche.length >= 80) return { errore: "Troppe voci periodiche (massimo 80)." }; f.periodiche.push(x.periodica); }
+              // se la prima scadenza è oggi la registro subito, come farebbe il controllo del mattino
+              const s = scadenzePeriodiche({ periodiche: [x.periodica] }, adesso().data);
+              const a = aggiungiMovimenti(f, s.movimenti, idNuovo); avvisi.push(...a.avvisi);
+              esito = { periodica: x.periodica, registrati: a.aggiunti };
+            }
           } else return { errore: "Percorso sconosciuto." };
           await db.put("finanze", f); return esito;
         }
@@ -1518,7 +1645,7 @@ export class Regista {
 
     return this.inFila(async () => {
       if (via === "/progetti") {
-        const r = await creaProgetto(db, corpo.richiesta);
+        const r = await creaProgetto(db, corpo.richiesta, corpo.allegati);
         if (!r.errore) await this.sveglia(300);
         return errore(r) || json(r);
       }
@@ -1553,6 +1680,47 @@ export class Regista {
           }
         }
         return json({ proposta: prop, azienda: az });
+      }
+      if (via === "/voto") {                     // 👍/👎 del titolare sulla relazione; la nota diventa una lezione per gli agenti coinvolti
+        const p = await db.get("progetto:" + id);
+        if (!p || p.stato !== "completato") return json({ errore: "La relazione non è ancora pronta." }, 400);
+        const v = Number(corpo.voto), valore = v > 0 ? 1 : v < 0 ? -1 : (p.voto?.valore || 0), nota = pulisci(corpo.nota, 600).trim();
+        if (!valore) return json({ errore: "Scelga 👍 o 👎." }, 400);
+        p.voto = { valore, nota: nota || (v ? "" : p.voto?.nota || ""), data: oraItalia().breve };
+        const lezioni = await leggi(this.env, "lezioni", []), i = lezioni.findIndex(x => x.progetto === p.id);
+        if (p.voto.nota) {
+          const lez = { id: i >= 0 ? lezioni[i].id : idNuovo(), progetto: p.id, incarico: p.titolo, agenti: p.partecipanti, valore, testo: p.voto.nota, data: oraItalia().breve };
+          if (i >= 0) lezioni[i] = lez; else lezioni.push(lez);
+          await scrivi(this.env, "lezioni", lezioni.slice(-150));
+        } else if (i >= 0) { lezioni.splice(i, 1); await scrivi(this.env, "lezioni", lezioni); }
+        verbale(p, "Titolare", `Giudizio sulla relazione: ${valore > 0 ? "👍" : "👎"}${p.voto.nota ? " - " + p.voto.nota : ""}`, "voto");
+        await salvaProgetto(db, p, true);
+        return json({ progetto: p });
+      }
+      if (via === "/approfondimento") {          // salva la risposta a una domanda di approfondimento e rifà il PDF
+        const p = await db.get("progetto:" + id);
+        if (!p || p.stato !== "completato") return json({ errore: "La relazione non è ancora pronta." }, 400);
+        const x = { id: idNuovo(), domanda: pulisci(corpo.domanda, 1000), risposta: pulisci(corpo.risposta, 5000), fonti: (corpo.fonti || []).slice(0, 4), data: oraItalia().breve };
+        p.approfondimenti = [...(p.approfondimenti || []), x].slice(-30);
+        verbale(p, "Titolare", x.domanda, "approfondimento"); verbale(p, "Jarvis", x.risposta, "approfondimento");
+        try { await db.put("pdf:" + p.id, creaPDF(p, await organigramma(this.env), this.env.NOME)); p.pdf = true; } catch (e) { console.log("PDF", e.message); }
+        await salvaProgetto(db, p, false);
+        return json({ progetto: p, approfondimento: x });
+      }
+      if (via === "/allegato") {                 // un allegato in più per l'incarico in corso (es. dopo, da Telegram)
+        const p = await db.get("progetto:" + id);
+        if (!p || !ATTIVI.includes(p.stato)) return json({ errore: "L'incarico non è più in corso: gli allegati si aggiungono solo prima della relazione." }, 400);
+        const a = corpo.allegato || {};
+        if (!a.testo) return json({ errore: "Allegato vuoto." }, 400);
+        p.allegati = [...(p.allegati || []), { nome: pulisci(a.nome || "allegato", 120), testo: pulisci(a.testo, 20000), riassunto: pulisci(a.riassunto || "", 800) }].slice(-5);
+        verbale(p, "Titolare", "Nuovo allegato: " + p.allegati[p.allegati.length - 1].nome, "incarico");
+        await salvaProgetto(db, p, false);
+        return json({ progetto: p });
+      }
+      if (via === "/tgmappa/aggiungi") {
+        const mappa = (await db.get("tgmappa")) || {}; mappa[String(corpo.m)] = corpo.legame || {};
+        const chiavi = Object.keys(mappa); for (const k of chiavi.slice(0, Math.max(0, chiavi.length - 200))) delete mappa[k];
+        await db.put("tgmappa", mappa); return json({ ok: true });
       }
       if (via === "/riprova") {
         const p = await db.get("progetto:" + id);
@@ -1745,6 +1913,28 @@ async function chat(env, corpo, ctx) {
       const fatti = [];
       for (const b of (r?.dati?.budget || []).slice(0, 8)) { const x = await (await alRegista(env, "/finanze/budget", b)).json(); if (!x.errore) fatti.push(`${x.categoria} ${Number(b.importo) > 0 ? conEuro(Number(b.importo)) + " al mese" : "tolto"}`); }
       return rispondi(fatti.length ? `Budget impostato: ${fatti.join(", ")}. La avviso all'80% e quando lo supera.` : "Non ho capito categoria e importo del budget: per esempio «budget di 300 euro al mese per i ristoranti».", "finanze");
+    }
+    if (RE_PERIODICHE.elenco.test(testo)) {
+      const f = await (await alRegista(env, "/finanze")).json();
+      if (!f.periodiche.length) return rispondi("Non ho ancora entrate o uscite periodiche. Me le dica così: «stipendio di 1800 euro il 27 di ogni mese», «affitto 650 euro ogni mese il 5», «bolletta della luce ogni due mesi, importo variabile».", "finanze");
+      const p = f.previsione;
+      return rispondi(`Entrate e uscite periodiche:\n${f.periodiche.map(r => "• " + descriviPeriodica(r)).join("\n")}\n\nIn media al mese: entrate fisse ${conEuro(p.fisseMensili.entrate)}, uscite fisse ${conEuro(p.fisseMensili.uscite)}, margine ${conEuro(p.fisseMensili.margine)}. ` +
+        `Per ${nomeMese(p.mese)}: ancora da incassare ${conEuro(p.entrateInArrivo)}, da pagare ${conEuro(p.uscitePreviste)}, saldo previsto a fine mese ${conEuro(p.saldoPrevisto)}.`, "finanze");
+    }
+    if (RE_PERIODICHE.togli.test(testo)) {
+      const f = await (await alRegista(env, "/finanze")).json();
+      const voce = f.periodiche.map(r => [somiglianza(r.descrizione, testo), r]).sort((a, b) => b[0] - a[0]).find(([s, r]) => s > 0 || norm(testo).includes(norm(r.descrizione)))?.[1];
+      if (!voce) return rispondi(`Non trovo quella voce tra le periodiche${f.periodiche.length ? ": ho " + f.periodiche.map(r => r.descrizione).join(", ") : ""}.`, "finanze");
+      const sospendi = /\b(sospendi|ferma|metti in pausa)\b/i.test(testo);
+      await (await alRegista(env, "/finanze/periodica", sospendi ? { pid: voce.id, attiva: false } : { pid: voce.id, elimina: true })).json();
+      return rispondi(`${sospendi ? "Sospesa" : "Tolta"} la voce periodica «${voce.descrizione}». I movimenti già registrati restano.`, "finanze");
+    }
+    if (RE_PERIODICHE.aggiungi.test(testo) && RE_PERIODICHE.soldi.test(testo) && !/\bricord/i.test(testo) && !/\?\s*$/.test(testo) && !RE_VITA.budget.test(testo)) {
+      const lista = await estraiPeriodiche(env, testo, k), fatte = [], errori = [];
+      for (const x of lista.slice(0, 8)) { const r = await (await alRegista(env, "/finanze/periodica", { periodica: x })).json(); if (r.periodica) fatte.push(r); else errori.push(r.errore); }
+      if (fatte.length) return rispondi(`Registrato tra le periodiche: ${fatte.map(r => descriviPeriodica(r.periodica) + (r.registrati?.length ? " (la prima di oggi è già tra i movimenti)" : "")).join("; ")}. ` +
+        "Alla scadenza le registro da solo; per quelle a importo variabile le ricordo di dirmi la cifra.", "finanze");
+      if (errori.length) return rispondi(errori[0], "finanze");
     }
     if (RE_VITA.movimento.test(testo) && !/\?\s*$/.test(testo)) {
       const lista = await estraiMovimenti(env, testo, k);
@@ -2017,6 +2207,15 @@ async function daTelegram(env, update, ctx) {
       if (!r.errore) await invia(si === "1" ? `✅ Segnata: «${r.schedina.nome}», puntata ${euroSc(r.schedina.puntata)} a quota ${r.schedina.quota}. Se ha giocato un importo o una quota diversi li corregga in Scommesse. Controllo io i risultati dopo le partite.` : "❌ Saltata. Nessun problema: non giocare è sempre una scelta valida.");
       return;
     }
+    if (tipoCb === "v") {                                 // giudizio sulla relazione
+      const r = await (await alRegista(env, "/voto", { id: pid, voto: si === "1" ? 1 : -1 })).json();
+      await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: r.errore || "Grazie, segnato." });
+      if (r.errore) return;
+      const m = await invia(si === "1" ? "👍 Segnato. Se vuole, risponda a questo messaggio con cosa le è piaciuto: gli agenti lo terranno come esempio."
+        : "👎 Segnato. Mi dica cosa non andava rispondendo a questo messaggio (es. «troppo generico», «prezzi non aggiornati», «troppo lungo»): diventa una lezione per gli agenti che ci hanno lavorato.");
+      if (m?.message_id) await alRegista(env, "/tgmappa/aggiungi", { m: m.message_id, legame: { progetto: pid, nota: si === "1" ? 1 : -1 } });
+      return;
+    }
     const r = await decidiProposta(env, pid, si === "1");
     await tg(env, "answerCallbackQuery", { callback_query_id: cb.id, text: r.errore || (si === "1" ? "Approvata" : "Rifiutata") });
     await tg(env, "editMessageReplyMarkup", { chat_id: conf.chatId, message_id: cb.message.message_id, reply_markup: { inline_keyboard: [] } });
@@ -2056,6 +2255,25 @@ async function daTelegram(env, update, ctx) {
     if (!f?.file_path) { await invia("Non riesco a scaricare il file."); return; }
     const buf = await (await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${f.file_path}`)).arrayBuffer();
     const didascalia = String(m.caption || "").trim();
+    const rifFoto = m.reply_to_message?.message_id, legameFoto = rifFoto ? await (await alRegista(env, "/tgmappa?m=" + rifFoto)).json() : {};
+    const perIncarico = /^\s*(?:nuovo\s+)?incarico\b\s*[:,-]?\s*/i;
+    if (perIncarico.test(didascalia) || legameFoto.allegati) {                 // allegato per l'Azienda: nuovo incarico o incarico in corso
+      const r = await leggiDocumento(env, buf, mime, doc?.file_name || (didascalia.replace(perIncarico, "").slice(0, 40) || "foto"), kit());
+      if (r.errore) { await invia(r.errore); return; }
+      const allegato = { nome: r.documento.nome, testo: r.documento.testo || r.documento.riassunto, riassunto: r.documento.riassunto };
+      if (legameFoto.allegati) {
+        const x = await (await alRegista(env, "/allegato", { id: legameFoto.progetto, allegato })).json();
+        await invia(x.errore ? "⚠️ " + x.errore : `📎 Aggiunto all'incarico: «${allegato.nome}». Gli agenti lo useranno dal prossimo passo.`);
+        return;
+      }
+      const richiesta = didascalia.replace(perIncarico, "").trim();
+      if (!richiesta) { await invia("Scriva l'incarico nella didascalia, per esempio «incarico: confrontami queste due offerte e dimmi quale conviene»."); return; }
+      const x = await (await alRegista(env, "/progetti", { richiesta, allegati: [allegato] })).json();
+      if (x.errore) { await invia("⚠️ " + x.errore); return; }
+      const ok = await invia(`🏢 Incarico affidato all'Azienda con l'allegato «${allegato.nome}». Le domande della squadra arriveranno qui.\n\n📎 Per aggiungere altri documenti risponda a questo messaggio con una foto o un PDF.`);
+      if (ok?.message_id) await alRegista(env, "/tgmappa/aggiungi", { m: ok.message_id, legame: { progetto: x.progetto.id, allegati: true } });
+      return;
+    }
     if (foto && /\b(armadio|vestit\w*|capi|capo|maglia|maglione|camicia|giacca|pantalon\w*|jeans|scarpe|abito|cappotto|felpa|polo|cravatta)\b/i.test(didascalia)) {   // armadio virtuale
       const r = await riconosciCapi(env, inBase64(buf), mime, kit(), guarda);
       if (r.errore) { await invia(r.errore); return; }
@@ -2119,6 +2337,18 @@ async function daTelegram(env, update, ctx) {
     if (legame.domanda) {
       const r = await (await alRegista(env, "/risposta", { id: legame.progetto, domanda: legame.domanda, risposta: testo })).json();
       await invia(r.errore ? "⚠️ " + r.errore : "✅ Risposta consegnata: la squadra riprende il lavoro.");
+      return;
+    }
+    if (legame.nota) {
+      const r = await (await alRegista(env, "/voto", { id: legame.progetto, voto: legame.nota, nota: testo })).json();
+      await invia(r.errore ? "⚠️ " + r.errore : "📝 Grazie: l'ho trasformato in una lezione per gli agenti di questo incarico. La trova (e può toglierla) in Memoria.");
+      return;
+    }
+    if (legame.relazione) {
+      const r = await approfondimento(env, legame.progetto, testo);
+      const fonti = (r.approfondimento?.fonti || []).map(f => `• ${f.titolo}: ${f.url}`).join("\n");
+      const m2 = await invia(r.errore ? "⚠️ " + r.errore : `🔎 ${r.approfondimento.risposta}${fonti ? "\n\nFonti:\n" + fonti : ""}\n\n(L'ho aggiunto al PDF della relazione. Per un'altra domanda risponda a questo messaggio.)`, { disable_web_page_preview: true });
+      if (!r.errore && m2?.message_id) await alRegista(env, "/tgmappa/aggiungi", { m: m2.message_id, legame: { progetto: legame.progetto, relazione: true } });
       return;
     }
   }
@@ -2475,8 +2705,13 @@ export default {
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY },
         { nome: "Ricerca web", ok: statoCollegamenti(env).ricerca }, { nome: "Google", ok: statoCollegamenti(env).google }, { nome: "Casa (Shelly)", ok: statoCollegamenti(env).shelly }, { nome: "Telegram", ok: statoCollegamenti(env).telegram }] });
       if (via === "/api/finanze" || (via === "/api/salute" && request.method === "GET") || via === "/api/diario") return alRegista(env, via.slice(4) + url.search);
-      if (["/api/finanze/elimina", "/api/finanze/budget", "/api/finanze/annulla-ultimo", "/api/diario/conf", "/api/diario/elimina", "/api/diario/scrivi"].includes(via) && request.method === "POST") return alRegista(env, via.slice(4), corpo);
+      if (["/api/finanze/elimina", "/api/finanze/budget", "/api/finanze/annulla-ultimo", "/api/finanze/periodica", "/api/diario/conf", "/api/diario/elimina", "/api/diario/scrivi"].includes(via) && request.method === "POST") return alRegista(env, via.slice(4), corpo);
       if (via === "/api/salute" && request.method === "POST") return alRegista(env, "/salute", corpo);      // dai Comandi Rapidi (Apple Salute)
+      if (via === "/api/finanze/periodica-testo" && request.method === "POST") {
+        const lista = await estraiPeriodiche(env, pulisci(corpo.testo, 600), kit()), periodiche = [];
+        for (const x of lista.slice(0, 8)) { const r = await (await alRegista(env, "/finanze/periodica", { periodica: x })).json(); if (r.periodica) periodiche.push(r.periodica); }
+        return periodiche.length ? json({ periodiche }) : json({ errore: "Non ho capito la voce: scriva per esempio «affitto 650 euro ogni mese il 5» o «luce ogni due mesi, importo variabile»." }, 400);
+      }
       if (via === "/api/finanze/testo" && request.method === "POST") {
         const lista = await estraiMovimenti(env, pulisci(corpo.testo, 600), kit());
         if (!lista.length) return json({ errore: "Non ho trovato un importo: scriva per esempio «23,40 euro al supermercato»." }, 400);
@@ -2549,6 +2784,27 @@ export default {
       if (via === "/api/azienda/elimina" && request.method === "POST") return eliminaAgente(env, id);
       if (via === "/api/conoscenze") return json({ conoscenze: (await leggi(env, "conoscenze", [])).slice(-300) });
 
+      if (via === "/api/progetti" && request.method === "POST" && Array.isArray(corpo.allegati) && corpo.allegati.length) {   // incarico con allegati: li leggo prima
+        const allegati = [];
+        for (const a of corpo.allegati.slice(0, 3)) {
+          const mime = String(a?.tipo || ""), nome = pulisci(a?.nome || "allegato", 120);
+          if (!/^(application\/pdf|image\/(jpeg|png|webp|heic))$/.test(mime)) return json({ errore: `«${nome}»: posso leggere PDF e immagini.` }, 400);
+          const bin = atob(String(a.dati || "")), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+          if (buf.length > 10e6) return json({ errore: `«${nome}» è troppo grande: il massimo è 10 MB.` }, 400);
+          const r = await leggiDocumento(env, buf, mime, nome, kit());
+          if (r.errore) return json({ errore: `«${nome}»: ${r.errore}` }, 400);
+          allegati.push({ nome, testo: r.documento.testo || r.documento.riassunto, riassunto: r.documento.riassunto });
+        }
+        return alRegista(env, "/progetti", { richiesta: corpo.richiesta, allegati });
+      }
+      if (via === "/api/progetti/approfondisci" && request.method === "POST") {
+        const r = await approfondimento(env, id, corpo.domanda);
+        return r.errore ? json(r, 400) : json(r);
+      }
+      if (via === "/api/lezioni") return json({ lezioni: (await leggi(env, "lezioni", [])).slice().reverse() });
+      if (via === "/api/lezioni/elimina" && request.method === "POST") {
+        const l = (await leggi(env, "lezioni", [])).filter(x => x.id !== corpo.lid); await scrivi(env, "lezioni", l); return json({ lezioni: l.slice().reverse() });
+      }
       if (via.startsWith("/api/progetti")) {
         const sotto = via.slice("/api/progetti".length) || "/progetti";
         return alRegista(env, sotto + (url.search || ""), request.method === "POST" ? { ...corpo, id } : null);

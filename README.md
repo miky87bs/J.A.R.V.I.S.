@@ -84,6 +84,13 @@ In chat: «leggimi il report». Serve lo script Google versione 3 (azione `alleg
   «budget di 300 euro al mese per i ristoranti», «quanto ho speso questo mese?», «cancella l'ultima spesa».
   Le foto degli scontrini mandate su Telegram (senza didascalia o con «scontrino») vengono lette e registrate da sole.
   Avvisi all'80% e al superamento di ogni budget, resoconto del mese il giorno 1, esportazione CSV. Telegram: `/spese`.
+- **Entrate e uscite periodiche** (stipendio, affitto, mutuo, rate, abbonamenti, bollette): in *Finanze* a parole o con il modulo,
+  oppure in chat: «affitto 650 euro ogni mese il 5», «stipendio 1800 euro il 27 di ogni mese», «assicurazione auto 480 euro ogni anno
+  il 15 marzo», «bolletta della luce ogni due mesi, importo variabile». Frequenze: settimanale, mensile, ogni 2, 3, 6 mesi, annuale;
+  data di fine facoltativa (es. le rate). Ogni mattina dalle 7 Jarvis registra da solo tra i movimenti (🔁) quelle scadute; per quelle
+  a importo variabile le ricorda di dirgli la cifra; il giorno prima avvisa delle uscite da almeno 100 €. *Finanze* mostra la media
+  mensile (entrate fisse, uscite fisse, margine) e la previsione: quanto deve ancora entrare e uscire e il saldo previsto a fine mese.
+  «quali sono le mie spese fisse?», «togli l'abbonamento Netflix», «sospendi la palestra». Si possono sospendere e riattivare.
 - **Apple Salute**: i Comandi Rapidi mandano a `POST /api/salute` (intestazione `x-jarvis-chiave`) campi come `passi`, `sonno`
   (ore, minuti o «6 h 40 min»), `battito_riposo`, `peso`, `calorie_attive`, oppure un `testo` libero. Mandati prima delle 11,
   passi e calorie valgono per il giorno prima. Jarvis li usa nel briefing e nel protocollo sveglia; Nina, Rocco e Aurora li vedono.
@@ -165,12 +172,31 @@ dati aziendali, perché Jarvis non è nel Registro aziendale dei sistemi di IA. 
 
 ## L'Azienda
 
-**Come lavora (dal 5/12/2026).** Alla riunione iniziale Jarvis raccoglie subito, in un'unica volta, tutte le informazioni che servono
+**Come lavora.** Alla riunione iniziale Jarvis raccoglie subito, in un'unica volta, tutte le informazioni che servono
 (al massimo 6 domande, con esempi): la squadra parte solo dopo le risposte. Durante il lavoro un agente può chiedere ancora, ma tutto insieme
 e prima di scrivere. Ogni consegna passa un controllo di qualità: se contiene domande, «da definire» o «da verificare» senza soluzione, l'agente
 la riscrive. I capi decidono loro sui conflitti. La relazione finale è definitiva: risultato, decisioni, numeri e azioni concrete da fare subito;
 se un dato non c'era, la squadra usa un'ipotesi ragionevole e la dichiara. Tutti gli agenti hanno istruzioni riscritte con lo stesso schema
 (competenza, metodo, cosa chiedere subito, cosa consegnare); quelli creati su misura vengono riscritti da Jarvis, uno al minuto.
+Gli agenti dei team vedono, mentre lavorano, i dati veri che li riguardano (Finanza i movimenti e le periodiche, Casa dieta e frigo,
+Stile l'armadio, Pratiche documenti e garanzie, Domotica i dispositivi…).
+
+**Lavoro a fasi.** Di norma gli agenti lavorano insieme; quando un compito deve partire dal lavoro di altri, Jarvis gli dà una fase
+successiva (es. nel Team Tribunale la giuria delibera dopo difesa e accusa e il giudice decide per ultimo).
+
+**Allegati.** Nel modulo del nuovo incarico si allegano fino a 3 foto o PDF (preventivi, offerte, contratti): Jarvis li legge e gli
+agenti li usano come fonte. Da Telegram: foto o PDF con didascalia «incarico: …»; per aggiungerne altri si risponde al messaggio di conferma.
+
+**Controllo finale.** Prima del PDF Jarvis divide la richiesta nelle sue parti e verifica che la risposta copra ognuna; se ne manca una
+la fa riscrivere. Nel PDF, sotto la risposta, c'è l'esito del controllo.
+
+**Giudizio e lezioni.** A fine incarico (pannello o tasti 👍/👎 su Telegram) può dare un giudizio con una nota («troppo generico»,
+«prezzi non aggiornati»): diventa una **lezione** che gli agenti di quell'incarico e Jarvis rispettano nei lavori successivi.
+Le lezioni si vedono e si tolgono in *Memoria*.
+
+**Approfondimenti.** Su una relazione chiusa si possono fare altre domande («e se il budget fosse 500 €?»): dal pannello dell'incarico
+o rispondendo su Telegram al messaggio della relazione. Jarvis risponde dal lavoro della squadra (con una ricerca se servono dati
+aggiornati) e aggiunge la risposta al PDF.
 
 La torre, dall'alto in basso:
 
@@ -182,6 +208,13 @@ La torre, dall'alto in basso:
 | Life team | Aurora (capo), Nina nutrizionista, Rocco personal trainer, Carla career coach, Leo life coach, Sofia psicologa |
 | Job team | Victor (capo), Diana data analyst Power BI e DAX, Ettore data engineer, Paola project manager |
 | Travel team | Marco (capo), Alì voli, Ivo hotel, Greta programma, Bruno ristoranti, Lia attrazioni |
+| Team proposti (attivi solo se li approva) | IA, Casa, Scommesse, Feste, Stile e, dal 5/12 sera: |
+| Team Finanza | Franco (capo) finanza personale, Elisa spese/abbonamenti/bollette, Tommaso fisco di casa (730, detrazioni) |
+| Team Pratiche | Gianni (capo) documenti e scadenze (auto, identità, contratti), Rosa garanzie, resi, reclami e disdette |
+| Team Domotica | Ugo (capo) automazioni e Comandi Rapidi, Irene energia e consumi |
+| Team Tempo libero | Matteo (capo) eventi e serate, Sara gite e weekend fuori porta |
+| Team Tribunale | Ottavio giudice (capo), Leone difensore, Vera accusa, Ruggero portavoce di una giuria di 7: processo a un'idea o a un fatto, con verdetto motivato |
+| Team Mercato | Edoardo (capo) verdetto GO/PIVOT/NO-GO, Ludovica ricerca di mercato, Simone simula 12 clienti diversi che provano l'idea, Nora prezzo e piano di verifica reale |
 | Piano terra | l'Archivio |
 
 **Come funziona un incarico**
@@ -262,6 +295,10 @@ poi **Commit changes**. Cloudflare aggiorna il sito da solo in un minuto.
 Ogni modifica salvata su GitHub viene pubblicata automaticamente da Cloudflare. Per le fasi successive basta
 sostituire i file indicati.
 
+**Prove automatiche.** `npm test` (o la GitHub Action «Prove», a ogni modifica) fa girare le prove in `tests/` con Cloudflare,
+Gemini e Telegram simulati: un incarico completo (domande, allegati, controllo finale, PDF, giudizio, lezioni, approfondimenti, Telegram),
+il lavoro a fasi del Team Tribunale, le entrate e uscite periodiche e la coerenza dei team preparati. Non servono chiavi.
+
 ## Limiti del piano gratuito
 - Cloudflare AI: 10.000 "neuroni" al giorno (alcune decine di risposte). Un incarico dell'Azienda usa da 5 a 20
   chiamate al cervello: per l'Azienda **la chiave gratuita di Gemini è praticamente indispensabile, meglio se affiancata da Mistral**.
@@ -273,6 +310,10 @@ sostituire i file indicati.
 | `public/index.html` | la pagina: nucleo animato, chat, voce, Azienda, appunti |
 | `src/worker.js` | il cervello: password, motori AI, chat e il Regista che porta avanti gli incarichi |
 | `src/pdf.js` | crea la relazione in PDF |
+| `src/qualita.js` | il controllo dei punti aperti nelle consegne |
+| `src/periodiche.js` | entrate e uscite periodiche, previsione di fine mese |
+| `src/proposte-pronte.js` | i team preparati da approvare |
+| `tests/` | le prove automatiche (`npm test`) |
 | `src/collegamenti.js` | ricerca web, Google, Shelly, Telegram |
 | `src/agenda.js` | promemoria, briefing, liste, sentinelle, incarichi ricorrenti, documenti |
 | `public/google/Codice.gs` | lo script da incollare su script.google.com |
