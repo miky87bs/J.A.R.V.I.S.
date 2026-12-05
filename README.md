@@ -116,6 +116,15 @@ In fondo alla pagina Collegamenti ci sono due pannelli:
   rapidi al posto della password. Apre solo sveglia, lettura report, protocolli e Salute: se finisce in uno screenshot,
   la plancia resta chiusa. Per cambiarla basta modificare il segreto e i comandi rapidi.
 
+## Rassegna IA settimanale (Team IA)
+
+Ogni lunedì alle 8:30 (giorno e ora in Agenda → «Rassegna IA settimanale») il Team IA cerca sul web le novità su AI Act,
+legge italiana sull'IA, Garante privacy, scadenze per le aziende e IA nell'automotive, e manda su Telegram una rassegna con
+novità, scadenze, spunti per il Referente IA, una frase per la formazione e l'elenco delle fonti. Resta in Agenda (ultime 12).
+In chat o su Telegram: «leggimi la rassegna», «nuova rassegna», `/rassegna`. **Solo fonti pubbliche**: non usa e non chiede
+dati aziendali, perché Jarvis non è nel Registro aziendale dei sistemi di IA. Il lavoro sull'azienda resta nel progetto Claude
+«Responsabile AI».
+
 ## L'Azienda
 
 La torre, dall'alto in basso:

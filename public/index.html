@@ -371,6 +371,13 @@ textarea.campo{min-height:90px;resize:vertical}
           <label style="display:grid;gap:4px">Ricerca Gmail che trova l'email del report<input class="campo" id="repQuery" placeholder="from:no-reply-powerbi@microsoft.com"></label>
           <div class="fila"><button type="button" id="repSalva">Salva</button><button type="button" class="pieno" id="repOraBtn">Leggi l'ultimo report adesso</button></div>
           <p class="avviso" id="repInfo" aria-live="polite"></p><p id="repUltimo" style="margin:0"></p></div></section>
+      <section class="panel"><h2>Rassegna IA settimanale</h2><p class="vuoto">Il Team IA cerca le novità pubbliche su AI Act, legge italiana, Garante e scadenze, e gliele manda su Telegram con le fonti. Solo fonti pubbliche: nessun dato aziendale. In chat: «leggimi la rassegna» o «nuova rassegna».</p>
+        <div style="display:grid;gap:8px;margin-top:8px">
+          <div class="fila"><label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px"><input type="checkbox" id="raAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Ogni</label>
+            <select class="campo" id="raGiorno" style="width:auto"><option value="1">lunedì</option><option value="2">martedì</option><option value="3">mercoledì</option><option value="4">giovedì</option><option value="5">venerdì</option><option value="6">sabato</option><option value="0">domenica</option></select>
+            <span>alle</span><input class="campo" type="time" id="raOra" style="width:auto"></div>
+          <div class="fila"><button type="button" id="raSalva">Salva</button><button type="button" class="pieno" id="raGenera">Prepara la rassegna adesso</button></div>
+          <p class="avviso" id="raInfo" aria-live="polite"></p><div id="raUltima" style="white-space:pre-wrap;max-height:320px;overflow:auto;font-size:15px"></div></div></section>
       <section class="panel"><h2>Diario serale</h2><p class="vuoto">Ogni sera Jarvis le chiede com'è andata (su Telegram e qui). Lei risponde anche con un vocale; oppure scriva «diario: …» quando vuole. Sofia e Leo possono tenerne conto quando parla con loro.</p>
         <div class="fila" style="margin-top:8px"><label class="fila" style="font:500 16px Rajdhani,sans-serif;letter-spacing:0;color:var(--ink);gap:8px;flex:1 1 200px"><input type="checkbox" id="diAttivo" style="width:22px;height:22px;accent-color:var(--c1)"> Chiedimelo ogni sera alle</label><input class="campo" type="time" id="diOra" style="width:auto" aria-label="Ora del diario"><button type="button" id="diSalva">Salva</button></div>
         <form id="diNuovo" class="fila" style="margin-top:8px"><input class="campo" id="diTesto" maxlength="2000" placeholder="Com'è andata oggi?" style="flex:1 1 260px" aria-label="Annotazione nel diario"><button class="pieno" type="submit">Annota</button></form><p class="avviso" id="diInfo" aria-live="polite"></p><div id="diVoci"></div></section>
@@ -862,7 +869,7 @@ async function invia(testo){
     messaggio('x', chi ? chi.nome.toUpperCase() : 'JARVIS', d.risposta, chi ? coloreTeam(chi.team) : null, d.fonti);
     if (d.motore) $('motore').textContent = 'Motore: '+d.motore;
     if (d.scorciatoia){ pulsanteComando(d.scorciatoia); if (appleConComandi()){ if (conversazione) chiudiConversazione(); setTimeout(() => eseguiComando(d.scorciatoia), 900); } }
-    if (d.protocollo) avviaProtocollo(d.protocollo, d.risposta); else parla(d.risposta);
+    if (d.protocollo) avviaProtocollo(d.protocollo, d.risposta); else parla(d.parlato || d.risposta);
     if (d.progetto){ visto = 0; await caricaProgetto(d.progetto); apriAzienda(); osserva(); }
     if (d.proposta){ proposteAnnunciate.add(d.proposta); await caricaProposte(); }
     if (d.aggiornaAzienda){ AZ = await api('azienda'); costruisciPalazzo(); await caricaProposte(); if (progetto) osserva(); }
@@ -1316,7 +1323,13 @@ $('apriArchivio').onclick = apriArchivio;
 // ===== Agenda =====
 const GIORNI_SETT = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
 let AG = null;
-async function apriAgenda(){ apri('agenda'); caricaDiarioSalute(); caricaReport(); await caricaAgenda(); caricaProattivo(); }
+async function apriAgenda(){ apri('agenda'); caricaDiarioSalute(); caricaReport(); caricaRassegna(); await caricaAgenda(); caricaProattivo(); }
+function mostraRassegna(u){ $('raUltima').textContent = u ? u.testo : 'Nessuna rassegna ancora.'; }
+async function caricaRassegna(){ try { const d = await api('rassegna'); $('raAttivo').checked = d.conf.attivo; $('raGiorno').value = String(d.conf.giorno); $('raOra').value = d.conf.ora; mostraRassegna(d.ultime[0]); } catch(_) {} }
+$('raSalva').onclick = async () => { try { await api('rassegna/conf', { attivo: $('raAttivo').checked, giorno: Number($('raGiorno').value), ora: $('raOra').value || '08:30' }); $('raInfo').textContent = 'Salvato.'; } catch(e) { $('raInfo').textContent = e.message; } };
+$('raGenera').onclick = async () => { const b = $('raGenera'); b.disabled = true; $('raInfo').textContent = 'Il Team IA sta cercando le novità: circa un minuto…';
+  try { const r = await api('rassegna/genera', {}); if (r.errore) $('raInfo').textContent = r.errore; else { $('raInfo').textContent = 'Pronta: mandata anche su Telegram.'; mostraRassegna(r.rassegna); } } catch(e) { $('raInfo').textContent = e.message; }
+  b.disabled = false; };
 async function caricaReport(){ try { const r = await api('report'); $('repAttivo').checked = r.attivo; $('repOra').value = r.ora; $('repQuery').value = r.query;
   $('repUltimo').textContent = r.ultimo ? 'Ultimo: «' + r.ultimo.oggetto + '» — ' + r.ultimo.testo : ''; } catch(_) {} }
 $('repSalva').onclick = async () => { try { await api('report', {attivo: $('repAttivo').checked, ora: $('repOra').value, query: $('repQuery').value.trim() || 'from:no-reply-powerbi@microsoft.com'}); $('repInfo').textContent = 'Salvato.'; } catch(e){ $('repInfo').textContent = e.message; } };

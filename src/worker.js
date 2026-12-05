@@ -9,6 +9,7 @@ import { creaPDF } from "./pdf.js";
 import { stato as statoCollegamenti, cercaWeb, google, shelly, tg, segretoTelegram, registraWebhook, trascrivi } from "./collegamenti.js";
 import { RE_VITA, FINANZE_VUOTE, DIARIO_BASE, CATEGORIE_USCITA, CATEGORIE_ENTRATA, estraiMovimenti, leggiScontrino, aggiungiMovimenti, riepilogo, testoFinanze, reportMese, conEuro, salvaSalute, testoSalute, scriviDiario, testoDiario, nomeMese } from "./vita.js";
 import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
+import { RASSEGNA_BASE, scriviRassegna, eOraDellaRassegna } from "./rassegna.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
 
@@ -110,6 +111,8 @@ async function scrivi(env, chiave, valore) {
   await env.MEMORIA.put(chiave, typeof valore === "string" ? valore : JSON.stringify(valore));
 }
 
+const RASSEGNA = /\brassegna\b|\bnovit[àa] (normative|sull'ia|sull'intelligenza artificiale|dell'ai act)\b/i;
+const RASSEGNA_NUOVA = /\b(nuova|aggiorna|aggiornata|rifai|genera|prepara|fammi)\b/i;
 const REPORT_RICHIESTA = /\b(leggimi|leggi|dimmi|com'è|com'e|come va|cosa dice|riassumi|riassumimi|ultimo|arrivato)(?![\wàèéìòù])[^?]*\breport\b|\breport\b[^?]*\b(serale|di oggi|di stasera|di ieri|via e-?mail|arrivato|power ?bi)\b/i;
 const BOZZA = /\b(rispondi|rispondere|risposta)\b[^?]*\b(mail|email|e-mail|posta)\b|\b(scrivi|scrivere|prepara|preparami|bozza|componi)\b[^?]*\b(mail|email|e-mail)\b|\bbozza\b/i;
 const MODIFICA_BOZZA = /^\s*(cambia|modifica|aggiungi|togli|rimuovi|elimina|rendila|rendi|scrivila|accorcia|allunga|più |meno |metti|sostituisci|correggi|firma)/i;
@@ -839,9 +842,9 @@ export class Regista {
   inFilaMem(fn) { const r = this.codaMem.then(fn, fn); this.codaMem = r.catch(() => {}); return r; }  // memoria: coda separata, non aspetta gli incarichi
   sveglia(ms) { return this.state.storage.setAlarm(Date.now() + ms); }
 
-  async avvisa(testo, tipo = "avviso") {               // Telegram + avviso per la pagina aperta (che lo legge ad alta voce)
+  async avvisa(testo, tipo = "avviso", soloPagina = false) {   // Telegram + avviso per la pagina aperta (che lo legge ad alta voce)
     const conf = (await this.db.get("telegram")) || {};
-    if (conf.chatId && this.env.TELEGRAM_BOT_TOKEN) await tg(this.env, "sendMessage", { chat_id: conf.chatId, text: String(testo).slice(0, 4000), disable_web_page_preview: true });
+    if (!soloPagina && conf.chatId && this.env.TELEGRAM_BOT_TOKEN) await tg(this.env, "sendMessage", { chat_id: conf.chatId, text: String(testo).slice(0, 4000), disable_web_page_preview: true });
     await this.inFilaMem(async () => {
       const a = { ...AGENDA_VUOTA(), ...((await this.db.get("agenda")) || {}) };
       a.avvisi.push({ id: Date.now(), testo: String(testo).slice(0, 4000), tipo });
@@ -871,8 +874,26 @@ export class Regista {
     }
   }
 
+  // Rassegna IA: la scrive, la archivia (ultime 12), la manda intera su Telegram e lascia alla pagina solo un avviso breve
+  async faiRassegna() {
+    const r = await scriviRassegna(this.env, kit()).catch(e => ({ errore: e.message }));
+    if (r.errore) { await registra(this.env, "rassegna IA", r.errore); return r; }
+    const lista = (await this.db.get("rassegne")) || [];
+    lista.unshift(r.rassegna); await this.db.put("rassegne", lista.slice(0, 12));
+    const conf = (await this.db.get("telegram")) || {};
+    if (conf.chatId && this.env.TELEGRAM_BOT_TOKEN) {
+      const [corpo, fonti] = r.rassegna.testo.split("\n\nFonti:\n");
+      await tg(this.env, "sendMessage", { chat_id: conf.chatId, text: corpo.slice(0, 4000), disable_web_page_preview: true });
+      if (fonti) await tg(this.env, "sendMessage", { chat_id: conf.chatId, text: ("📚 Fonti della rassegna:\n" + fonti).slice(0, 4000), disable_web_page_preview: true });
+    }
+    await this.avvisa("🗞️ La rassegna IA della settimana è pronta: la trova su Telegram e in Agenda.", "rassegna", true);
+    return r;
+  }
+
   async tick() {                                          // l'orologio: chiamato da Cloudflare ogni minuto
     await this.seminaProposte().catch(e => console.log("semi", e.message));
+    const rc = { ...RASSEGNA_BASE(), ...((await this.db.get("rassegnaConf")) || {}) };
+    if (eOraDellaRassegna(rc, adesso())) { rc.ultimo = adesso().data; await this.db.put("rassegnaConf", rc); await this.faiRassegna(); }
     const env = this.env, db = this.db, k = kit(), ora = adesso();
     const lavori = await this.inFilaMem(async () => {
       const a = { ...AGENDA_VUOTA(), ...((await db.get("agenda")) || {}) }, out = { promemoria: [], briefing: [], sentinelle: [], ricorrenti: [] };
@@ -970,6 +991,15 @@ export class Regista {
     // ---------------------------------------------------------------- agenda, liste, documenti
     const agenda = async () => { const a = { ...AGENDA_VUOTA(), ...((await db.get("agenda")) || {}) }; a.briefing = { ...AGENDA_VUOTA().briefing, ...a.briefing }; return a; };
     if (via === "/agenda/tick") return this.tick();
+    if (via === "/rassegna" && request.method === "GET") return json({ conf: { ...RASSEGNA_BASE(), ...((await db.get("rassegnaConf")) || {}) }, ultime: ((await db.get("rassegne")) || []).slice(0, 6) });
+    if (via === "/rassegna/conf") {
+      const c = { ...RASSEGNA_BASE(), ...((await db.get("rassegnaConf")) || {}) };
+      if (typeof corpo.attivo === "boolean") c.attivo = corpo.attivo;
+      if (Number.isInteger(corpo.giorno) && corpo.giorno >= 0 && corpo.giorno <= 6) c.giorno = corpo.giorno;
+      if (/^\d{2}:\d{2}$/.test(corpo.ora || "")) c.ora = corpo.ora;
+      await db.put("rassegnaConf", c); return json({ conf: c });
+    }
+    if (via === "/rassegna/genera") return json(await this.faiRassegna());
     if (via === "/agenda" && request.method === "GET") {
       const docs = ((await db.get("documenti")) || []).map(({ testo, ...d }) => d);
       return json({ ...(await agenda()), liste: (await db.get("liste")) || {}, documenti: docs, ultimoBriefing: (await db.get("ultimoBriefing")) || null });
@@ -1537,6 +1567,14 @@ async function chat(env, corpo, ctx) {
   let contesto = { messaggi: [], fatti: [], passati: [], attivo: null };
   try { contesto = await (await alRegista(env, "/contesto?con=" + con + "&q=" + encodeURIComponent(testo.slice(0, 300)))).json(); } catch (e) { console.log("contesto", e.message); }
   // «mandami su Telegram …»: Jarvis scrive il messaggio (anche riprendendo la conversazione) e lo manda davvero
+  if (!agente && RASSEGNA.test(testo)) {               // rassegna IA: legge l'ultima (o ne prepara una nuova, ~1 minuto)
+    const d = await (await alRegista(env, "/rassegna")).json(), ultima = d.ultime?.[0];
+    const vecchia = !ultima || Date.now() - ultima.id > 7 * 864e5;
+    const r = RASSEGNA_NUOVA.test(testo) || vecchia ? (await (await alRegista(env, "/rassegna/genera", {})).json()).rassegna : ultima;
+    if (!r) return rispondi("Non sono riuscito a preparare la rassegna adesso (ricerca o cervelli non disponibili): riprovi tra poco.", "rassegna");
+    const primo = r.testo.split(/\n\s*2\)/)[0].replace(/^🗞️[^\n]*\n/, "").trim();
+    return rispondi(r.testo, "rassegna", { parlato: `Ecco la rassegna IA del ${r.data}. ${primo.slice(0, 900)} Il resto, con scadenze e fonti, è qui nella chat e su Telegram.` });
+  }
   if (!agente && MANDA_TELEGRAM.test(testo)) {
     const conf = await (await alRegista(env, "/telegram")).json().catch(() => ({}));
     if (!env.TELEGRAM_BOT_TOKEN || !conf.chatId) return rispondi("Telegram non è ancora abbinato: in Collegamenti prema Collega Telegram e apra il link.", "telegram");
@@ -1669,6 +1707,7 @@ async function daTelegram(env, update, ctx) {
   if (/^\/lista/i.test(testo)) testo = "leggimi la lista della spesa";
   if (/^\/spese/i.test(testo)) testo = "quanto ho speso questo mese";
   if (/^\/diario/i.test(testo)) testo = "leggimi il diario della settimana";
+  if (/^\/rassegna/i.test(testo)) testo = "leggimi la rassegna";
   if (!testo) return;
   await tg(env, "sendChatAction", { chat_id: conf.chatId, action: "typing" });
   const rif = m.reply_to_message?.message_id;
@@ -1952,6 +1991,7 @@ export default {
         return json({ bot: me.username, codice, link: `https://t.me/${me.username}?start=${codice}` });
       }
       if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
+      if (via === "/api/rassegna" || via === "/api/rassegna/conf" || via === "/api/rassegna/genera") return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
       if (via === "/api/cervelli/prova" && request.method === "POST") return json({ cervelli: await provaCervelli(env) });
       if (via === "/api/cervelli") {                    // elenco con fiducia (GET) o cambio di fiducia (POST {nome, fidato})
         if (request.method === "POST") {
