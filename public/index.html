@@ -402,6 +402,8 @@ textarea.campo{min-height:90px;resize:vertical}
   <div class="scheda" style="max-width:880px">
     <div class="testa"><div><h2 id="coT">COLLEGAMENTI</h2><p>Tutto gratuito. Le chiavi vanno solo su Cloudflare: Worker j-a-r-v-i-s → Settings → Variables and Secrets → Add → Secret.</p></div><button type="button" data-chiudi>Chiudi</button></div>
     <div style="display:grid;gap:14px">
+      <section class="panel"><h2>Cervelli</h2><p class="vuoto">Prova ogni servizio di intelligenza artificiale configurato con una domanda minima.</p>
+        <button type="button" id="cvProva" style="margin-top:8px">Prova i cervelli</button><div id="cvLista" style="display:grid;gap:4px;margin-top:8px"></div></section>
       <section class="panel"><h2>Da completare</h2><p class="vuoto">Le cose lasciate a metà. Quelle segnate «facoltativo» migliorano Jarvis ma non sono necessarie.</p><div id="dcLista" style="display:grid;gap:6px;margin-top:8px"></div></section>
       <section class="panel"><h2>Registro di sistema</h2><p class="vuoto">Gli ultimi problemi incontrati da Jarvis (quote finite, servizi che non rispondono, tentativi di accesso). Se qualcosa non va, lo copi e lo mandi a chi la aiuta.</p>
         <div id="rgLista" style="display:grid;gap:4px;margin-top:8px;max-height:260px;overflow:auto;font:500 14px ui-monospace,Menlo,monospace"></div>
@@ -1490,6 +1492,14 @@ async function caricaRegistro(){ let d; try { d = await api('registro'); } catch
 let REGISTRO = [];
 $('rgCopia').onclick = async () => { const t = REGISTRO.map(v => new Date(v.t).toLocaleString('it-IT') + ' · ' + v.fonte + ': ' + v.testo + (v.volte > 1 ? ' (×' + v.volte + ')' : '')).join('\n') || 'Registro vuoto';
   try { await navigator.clipboard.writeText(t); $('rgInfo').textContent = 'Copiato.'; } catch(_) { $('rgInfo').textContent = 'Non riesco a copiare: tenga premuto sul testo per selezionarlo.'; } };
+$('cvProva').onclick = async () => { const b = $('cvProva'), box = $('cvLista'); b.disabled = true; b.textContent = 'Provo…'; box.replaceChildren();
+  try { const d = await api('cervelli/prova', {});
+    d.cervelli.forEach(c => { const r = document.createElement('div'); const ic = c.stato === 'ok' ? '✓' : c.stato === 'assente' ? '·' : '✗';
+      r.style.color = c.stato === 'ok' ? '#35f2a0' : c.stato === 'assente' ? 'var(--c2)' : 'var(--warn)';
+      r.textContent = ic + ' ' + c.nome + (c.stato === 'ok' ? ' — funziona (' + c.modello + ', ' + (c.ms / 1000).toFixed(1) + ' s)' : c.stato === 'assente' ? ' — chiave non impostata' : ' — ' + c.dettaglio); box.append(r); });
+    caricaRegistro(); caricaDaCompletare();
+  } catch(e) { box.textContent = 'Prova non riuscita: ' + e.message; }
+  b.disabled = false; b.textContent = 'Prova i cervelli'; };
 $('rgSvuota').onclick = () => conferma($('rgSvuota'), async () => { await api('registro/svuota', {}); caricaRegistro(); });
 $('tgAttiva').onclick = async () => { if ($('tgAttiva').textContent === 'Ricollega' && !confirm('Ricollegare Telegram? Il collegamento attuale si interrompe finché non apre il nuovo link.')) return; $('tgInfo').textContent = 'Collego…';
   try { const d = await api('telegram/attiva', {}); const p = $('tgInfo'); p.replaceChildren();

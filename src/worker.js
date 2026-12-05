@@ -279,6 +279,23 @@ async function conCompatibile(env, nome, sistema, messaggi, formatoJson) {
   return null;
 }
 
+// Prova ogni cervello con una domanda minima (tutti insieme: sono servizi diversi). Serve a verificare le chiavi.
+async function provaCervelli(env) {
+  const domanda = [{ role: "user", content: "Rispondi solo con la parola: pronto" }], sistema = "Sei un controllo di funzionamento.";
+  const prove = [["Groq", "GROQ_API_KEY", () => conGroq(env, sistema, domanda)], ["Gemini", "GEMINI_API_KEY", () => conGemini(env, sistema, domanda)],
+    ...Object.entries(MOTORI_EXTRA).map(([n, m]) => [n, m.chiave, () => conCompatibile(env, n, sistema, domanda)]),
+    ["GitHub Models", "GITHUB_MODELS_TOKEN", () => conGithub(env, sistema, domanda)], ["Cloudflare AI", "AI", () => conCloudflare(env, sistema, domanda)]];
+  return Promise.all(prove.map(async ([nome, chiave, f]) => {
+    if (!env[chiave]) return { nome, stato: "assente" };
+    const t = Date.now();
+    try {
+      const r = await Promise.race([f(), new Promise(ok => setTimeout(() => ok("tempo"), 20000))]);
+      if (r === "tempo") return { nome, stato: "errore", dettaglio: "non ha risposto entro 20 secondi" };
+      return r ? { nome, stato: "ok", modello: r.motore.split(" · ")[1] || "", ms: Date.now() - t } : { nome, stato: "errore", dettaglio: "chiave non valida o quota finita (vedi Registro di sistema)" };
+    } catch (e) { return { nome, stato: "errore", dettaglio: String(e.message || e).slice(0, 120) }; }
+  }));
+}
+
 async function pensa(env, sistema, messaggi, formatoJson = false) {
   const r = (await conGroq(env, sistema, messaggi, formatoJson)) || (await conGemini(env, sistema, messaggi, formatoJson))
     || (await conCompatibile(env, "OpenAI", sistema, messaggi, formatoJson)) || (await conCompatibile(env, "Mistral", sistema, messaggi, formatoJson))
@@ -1903,8 +1920,10 @@ export default {
         return json({ bot: me.username, codice, link: `https://t.me/${me.username}?start=${codice}` });
       }
       if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
+      if (via === "/api/cervelli/prova" && request.method === "POST") return json({ cervelli: await provaCervelli(env) });
       if (via === "/api/stato") return json({ servizi: [
-        { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN },
+        { nome: "Groq", ok: !!env.GROQ_API_KEY }, { nome: "Gemini", ok: !!env.GEMINI_API_KEY }, { nome: "OpenAI", ok: !!env.OPENAI_API_KEY }, { nome: "Mistral", ok: !!env.MISTRAL_API_KEY },
+        { nome: "NVIDIA", ok: !!env.NVIDIA_API_KEY }, { nome: "GitHub Models", ok: !!env.GITHUB_MODELS_TOKEN }, { nome: "OpenRouter", ok: !!env.OPENROUTER_API_KEY },
         { nome: "Cloudflare AI", ok: !!env.AI }, { nome: "Memoria", ok: !!env.MEMORIA }, { nome: "Voce di Jarvis", ok: !!env.GEMINI_API_KEY },
         { nome: "Ricerca web", ok: statoCollegamenti(env).ricerca }, { nome: "Google", ok: statoCollegamenti(env).google }, { nome: "Casa (Shelly)", ok: statoCollegamenti(env).shelly }, { nome: "Telegram", ok: statoCollegamenti(env).telegram }] });
       if (via === "/api/finanze" || (via === "/api/salute" && request.method === "GET") || via === "/api/diario") return alRegista(env, via.slice(4) + url.search);
