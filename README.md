@@ -128,6 +128,15 @@ Il tasto **Cucina** apre la stanza con il **frigo virtuale** (freezer, frigo con
 - A voce o su Telegram: «cosa c'è in frigo?», «cosa cucino per cena?», «aggiorna la lista della spesa», `/frigo`, `/cucino`.
 - Il **Team Casa** (Martina, Gino agente spesa, Chiara chef) arriva come proposta nell'Azienda: vede dieta, frigo e lista e si coordina con Nina, la nutrizionista del Life team.
 
+## Armadio (Team Stile)
+
+Tasto **Armadio**: «Carica vestiti» (anche tante foto insieme, anche più capi per foto) oppure su Telegram una foto con la didascalia «armadio»:
+Jarvis riconosce tipo, colori, tessuto, stile e stagione e conserva una miniatura. «Come mi vesto?» con l'occasione (riunione, cena elegante,
+calcetto, matrimonio…) e il giorno: due outfit fatti solo con i suoi capi, scelti in base a meteo, impegni del calendario e a cosa ha indossato
+di recente, più i consigli d'acquisto se manca qualcosa. «✓ Lo indosso» lo segna; «Lavaggio» toglie un capo dalle proposte finché è pulito.
+In chat: «come mi vesto domani per una riunione con il direttore?». Il **Team Stile** (Bianca consulente d'immagine, Dario personal shopper)
+arriva come proposta nell'Azienda.
+
 ## Feste e compleanni (Team Feste)
 
 Tasto **Feste**: conto alla rovescia per Natale, elenco delle persone (chi è, gusti, budget, compleanno) e i loro regali con lo stato

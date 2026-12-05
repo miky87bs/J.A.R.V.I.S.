@@ -12,6 +12,7 @@ import { PROPOSTE_PRONTE } from "./proposte-pronte.js";
 import { RASSEGNA_BASE, scriviRassegna, eOraDellaRassegna } from "./rassegna.js";
 import { SCOMMESSE_BASE, STATI_APERTI, bilancio, testoBilancio, scriviRapporto, testoRapporto, scriviSchedine, testoSchedina, verificaSchedina, controllaEsiti, euro as euroSc } from "./scommesse.js";
 import { FESTE_VUOTE, STATI_REGALO, pulisciPersona, occasioneNatale, riepilogoNatale, testoFeste, contestoFeste, ideeRegalo, promemoriaFeste } from "./feste.js";
+import { ARMADIO_VUOTO, riconosciCapi, pulisciCapo, proponiOutfit, testoOutfit, contestoArmadio, meteoGiorno } from "./armadio.js";
 import { CUCINA_VUOTA, ZONE, leggiDieta, carica, scala, testoFrigo, calcolaSpesa, scriviSpesa, spuntaComprati, proponiPiatti, trovaPiatto, ingredientiDaTesto, contestoCucina, pastoDellOra, quanto } from "./cucina.js";
 import { controllaProattivo, PROATTIVO_BASE, REPORT_BASE, leggiReportEmail } from "./proattivo.js";
 import { statoSistemi, AGENDA_VUOTA, adesso, quandoLeggibile, RE as RA, promemoriaDaTesto, sentinellaDaTesto, ricorrenteDaTesto, listaDaTesto, applicaLista, briefing, controllaSentinella, guarda, leggiDocumento, inBase64 } from "./agenda.js";
@@ -120,6 +121,21 @@ const CUC_SPESA = /\b(aggiorna|rifai|ricalcola|compila|prepara|fammi|calcola)\b.
 const CUC_DIETA = /\b(la mia )?dieta\b.{0,30}\b(oggi|domani|pranzo|cena|colazione|cosa prevede|cosa dice)\b|\bcosa prevede la dieta\b/i;
 const FE_IDEE = /\b(idee?|consigli\w*|cosa (posso )?regal\w*)\b.{0,25}\bregal\w*\b.{0,10}\b(a|per)\s+([A-ZÀ-Ü][\wàèéìòù']+)|\bcosa (posso )?regalare (a|al|alla)\s+([\wàèéìòù']+)/i;
 const FE_STATO = /\b(regali di natale|a che punto (sono|siamo) (con )?i regali|chi (mi )?manca (da regalare|per i regali)|lista (dei )?regali)\b/i;
+const ST_OUTFIT = /\bcome mi vesto\b|\bcosa (mi )?(metto|indosso)\b|\boutfit\b|\bvestirmi\b|\bcome (devo|posso) vestir/i;
+async function chiediOutfit(env, occasione, giorno) {      // outfit con meteo e impegni del giorno
+  const ora = adesso(), quando = giorno === 1 ? "domani" : "oggi";
+  const [a, ag, mem] = await Promise.all([alRegista(env, "/armadio").then(r => r.json()), alRegista(env, "/agenda").then(r => r.json()), alRegista(env, "/memoria").then(r => r.json())]);
+  let impegni = null;
+  if (statoCollegamenti(env).google) {
+    const inizio = new Date(new Date(ora.data + "T00:00:00+01:00").getTime() + giorno * 864e5);
+    const ev = await google(env, "eventi", { da: inizio.toISOString(), a: new Date(inizio.getTime() + 864e5).toISOString() }).catch(() => ({}));
+    if (ev.eventi?.length) impegni = ev.eventi.slice(0, 8).map(e => `${String(e.inizio).slice(11, 16)} ${e.titolo}${e.luogo ? " (" + e.luogo + ")" : ""}`).join("; ");
+  }
+  const r = await proponiOutfit(env, { ...ARMADIO_VUOTO(), ...a.armadio }, { occasione, quando, meteo: await meteoGiorno(ag.posizione, giorno), impegni, profilo: testoFatti(mem.fatti).slice(0, 1200) }, kit());
+  if (r.errore) return r;
+  await alRegista(env, "/armadio/outfit", { proposta: r.proposta });
+  return { ...r, armadio: a.armadio };
+}
 const SC_RAPPORTO = /\b(rapporto|analisi) (delle |sulle )?partite\b|\bmatch analyst\b|\bpartite della settimana\b/i;
 const SC_SCHEDINE = /\bschedin[ae]\b|\bbet analyst\b/i;
 const SC_BILANCIO = /\b(bilancio|saldo|quanto ho (vinto|perso|giocato))\b.{0,25}\b(scommess|schedin|giocat)|\b(scommess|schedin)\w*.{0,20}\b(bilancio|saldo)\b/i;
@@ -817,6 +833,9 @@ async function contestoVita(db, con, q) {
   if (vuole.diario) { const t = testoDiario((await db.get("diario")) || [], 7, false); if (t) parti.push(t); }
   const casa = /^life-(nutrizionista|capo)/.test(ruolo) || /^casa-/.test(ruolo)
     || /\b(frigo|dieta|spesa|cucin|ricett|pranzo|cena|colazione|piatt|mangi)/i.test(q);
+  if (/^stile-/.test(ruolo) || /\b(vest|outfit|abbigli|indoss|armadio|look|dress code|mett(o|ermi))/i.test(q)) {
+    const a = await db.get("armadio"); parti.push(contestoArmadio({ ...ARMADIO_VUOTO(), ...(a || {}) }));
+  }
   if (/^feste-/.test(ruolo) || /\b(regal|natale|natalizi|compleann|albero|addobb|festa|feste|arredament)/i.test(q)) {
     const f = await db.get("feste"); parti.push(contestoFeste({ ...FESTE_VUOTE(), ...(f || {}) }, adesso()));
   }
@@ -1107,6 +1126,29 @@ export class Regista {
       await db.put("rassegnaConf", c); return json({ conf: c });
     }
     if (via === "/rassegna/genera") return json(await this.faiRassegna());
+    if (via.startsWith("/armadio")) return this.inFilaMem(async () => {
+      const a = { ...ARMADIO_VUOTO(), ...((await db.get("armadio")) || {}) }, k = kit();
+      if (via === "/armadio") {
+        const mini = {}, ids = a.capi.map(c => "foto:" + c.id);
+        for (let i = 0; i < ids.length; i += 100) { const m = await db.get(ids.slice(i, i + 100)); for (const [chiave, v] of m) mini[chiave.slice(5)] = v; }
+        return json({ armadio: a, mini });
+      }
+      if (via === "/armadio/aggiungi") {
+        const nuovi = (corpo.capi || []).slice(0, 8).map(c => pulisciCapo(c, k)).filter(c => c.nome);
+        a.capi.push(...nuovi); a.capi = a.capi.slice(-400);
+        if (corpo.mini && String(corpo.mini).length < 200000) for (const c of nuovi) await db.put("foto:" + c.id, corpo.mini);
+        await db.put("armadio", a); return json({ aggiunti: nuovi, armadio: a });
+      }
+      if (via === "/armadio/modifica") {
+        const v = a.capi.find(c => c.id === corpo.id); if (!v) return json({ errore: "Capo non trovato." }, 404);
+        if (corpo.elimina) { a.capi = a.capi.filter(c => c.id !== corpo.id); await db.delete("foto:" + corpo.id); }
+        else Object.assign(v, pulisciCapo(corpo.capo || {}, k, v));
+        await db.put("armadio", a); return json({ armadio: a });
+      }
+      if (via === "/armadio/outfit") { a.outfit.unshift(corpo.proposta); a.outfit = a.outfit.slice(0, 20); await db.put("armadio", a); return json({ ok: true }); }
+      if (via === "/armadio/indossa") { const oggi = adesso().data; for (const c of a.capi) if ((corpo.ids || []).includes(c.id)) { c.indossato = oggi; c.volte = (c.volte || 0) + 1; } await db.put("armadio", a); return json({ armadio: a }); }
+      return json({ errore: "Percorso sconosciuto." }, 404);
+    });
     if (via.startsWith("/feste")) return this.inFilaMem(async () => {
       const f = { ...FESTE_VUOTE(), ...((await db.get("feste")) || {}) }, k = kit(), o = adesso();
       if (via === "/feste") return json({ feste: f, natale: riepilogoNatale(f, o), occasione: occasioneNatale(o) });
@@ -1525,6 +1567,13 @@ async function chat(env, corpo, ctx) {
     // ---- diario
     const prot = await protocolli(env), scelto = trovaProtocollo(prot.lista, testo);
     if (scelto) return rispondi(await testoProtocollo(env, scelto), "protocollo", { protocollo: { nome: scelto.id, ...scelto } });
+    // ---- armadio
+    if (ST_OUTFIT.test(testo)) {
+      const giorno = /\bdomani\b/i.test(testo) ? 1 : 0, occ = testo.replace(ST_OUTFIT, "").replace(/\b(oggi|domani|per|stasera|mi|che|cosa)\b/gi, " ").replace(/\s+/g, " ").trim();
+      const r = await chiediOutfit(env, occ.length > 3 ? occ : "", giorno);
+      if (r.errore) return rispondi(r.errore, "stile");
+      return rispondi(testoOutfit(r.proposta, r.armadio), "stile", { parlato: `Le propongo ${r.proposta.outfit[0].nome}: ${r.proposta.outfit[0].perche}` });
+    }
     // ---- feste e regali
     if (FE_STATO.test(testo)) { const f = await (await alRegista(env, "/feste")).json(); return rispondi(testoFeste(f.feste, adesso()), "feste"); }
     const mi = testo.match(FE_IDEE);
@@ -1909,6 +1958,17 @@ async function daTelegram(env, update, ctx) {
     if (!f?.file_path) { await invia("Non riesco a scaricare il file."); return; }
     const buf = await (await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${f.file_path}`)).arrayBuffer();
     const didascalia = String(m.caption || "").trim();
+    if (foto && /\b(armadio|vestit\w*|capi|capo|maglia|maglione|camicia|giacca|pantalon\w*|jeans|scarpe|abito|cappotto|felpa|polo|cravatta)\b/i.test(didascalia)) {   // armadio virtuale
+      const r = await riconosciCapi(env, inBase64(buf), mime, kit(), guarda);
+      if (r.errore) { await invia(r.errore); return; }
+      let mini = null;                                     // miniatura: la foto più piccola che Telegram fornisce (almeno 200 px)
+      const piccola = (m.photo || []).find(p => p.width >= 200) || m.photo?.[0];
+      if (piccola && piccola.file_id !== foto.file_id) { const fp = await tg(env, "getFile", { file_id: piccola.file_id });
+        if (fp?.file_path) { const b2 = await (await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${fp.file_path}`)).arrayBuffer(); if (b2.byteLength < 140000) mini = "data:image/jpeg;base64," + inBase64(b2); } }
+      const a = await (await alRegista(env, "/armadio/aggiungi", { capi: r.capi, mini })).json();
+      await invia(`👔 Aggiunti all'armadio: ${a.aggiunti.map(c => c.nome).join(", ")}. Ora ci sono ${a.armadio.capi.length} capi.\nChieda «come mi vesto domani?» o «cosa metto per una cena elegante?».`);
+      return;
+    }
     if (/\bdieta\b/i.test(didascalia)) {                       // la dieta della nutrizionista
       const r = await leggiDieta(env, { base64: inBase64(buf), mime }, kit(), guarda);
       if (r.errore) { await invia(r.errore); return; }
@@ -2236,6 +2296,19 @@ export default {
         return json({ bot: me.username, codice, link: `https://t.me/${me.username}?start=${codice}` });
       }
       if (via === "/api/telegram/scollega" && request.method === "POST") { await tg(env, "deleteWebhook", {}); await env.MEMORIA.delete("tgWebhook"); await alRegista(env, "/telegram", { scollega: true }); return json({ ok: true }); }
+      if (via === "/api/armadio") return alRegista(env, "/armadio");
+      if (["/api/armadio/modifica", "/api/armadio/indossa"].includes(via) && request.method === "POST") return alRegista(env, via.slice(4), corpo);
+      if (via === "/api/armadio/carica" && request.method === "POST") {
+        const mime = /^image\/(jpeg|png|webp|heic)$/.test(corpo.tipo || "") ? corpo.tipo : null, dati = String(corpo.dati || "");
+        if (!mime || !dati || dati.length > 14e6) return json({ errore: "Serve una foto (massimo 10 MB)." }, 400);
+        const r = await riconosciCapi(env, dati, mime, kit(), guarda);
+        if (r.errore) return json(r, 400);
+        return alRegista(env, "/armadio/aggiungi", { capi: r.capi, mini: /^data:image\/(jpeg|webp|png);base64,/.test(corpo.mini || "") ? corpo.mini : null });
+      }
+      if (via === "/api/armadio/outfit" && request.method === "POST") {
+        const r = await chiediOutfit(env, pulisci(corpo.occasione || "", 200), corpo.giorno === 1 ? 1 : 0);
+        return json(r.errore ? r : { proposta: r.proposta }, r.errore ? 400 : 200);
+      }
       if (["/api/feste", "/api/feste/persona", "/api/feste/regalo"].includes(via)) return alRegista(env, via.slice(4), request.method === "POST" ? corpo : null);
       if (via === "/api/feste/idee" && request.method === "POST") {
         const f = (await (await alRegista(env, "/feste")).json()).feste, p = f.persone.find(x => x.id === corpo.persona);
